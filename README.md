@@ -1,38 +1,22 @@
-# create-svelte
+# andresnowak.github.io
 
-Everything you need to build a Svelte project, powered by [`create-svelte`](https://github.com/sveltejs/kit/tree/master/packages/create-svelte).
+Personal website and technical blog of Andres Nowak — built with Next.js 16, React 19, Tailwind CSS v4, KaTeX, Mermaid, and custom SVG plots.
 
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
+## Local Development
 
 ```bash
-# create a new project in the current directory
-npm init svelte
-
-# create a new project in my-app
-npm init svelte my-app
+pnpm install
+pnpm dev_local
 ```
 
-## Developing
+- **Site**: `http://localhost:3000`
+- **Local Studio (dev-only)**: `http://localhost:3000/studio` — split-screen Markdown + LaTeX math + SVG plots + Mermaid editor that writes directly to `content/blog/*.md`. Excluded from production static exports via `.dev.js` `pageExtensions`.
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+## Build & Export
 
 ```bash
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+pnpm lint
+pnpm build
 ```
 
-## Building
-
-To create a production version of your app:
-
-```bash
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://kit.svelte.dev/docs/adapters) for your target environment.
+Static output is exported to `out/` and deployed automatically to GitHub Pages via `.github/workflows/deploy.yml` on push to `main`.

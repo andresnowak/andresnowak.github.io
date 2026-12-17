@@ -1,0 +1,54 @@
+import "./globals.css";
+import MainShell from "@/components/MainShell";
+import Navbar from "@/components/Navbar";
+
+export const metadata = {
+  title: {
+    default: "Andres Nowak",
+    template: "%s — Andres Nowak",
+  },
+  description: "Personal website and blog of Andres Nowak.",
+};
+
+const themeInitScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem('theme');
+    var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+    document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+})();
+`;
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="flex min-h-screen flex-col">
+        <div className="ambient-backdrop" aria-hidden="true" />
+
+        <Navbar />
+
+        <MainShell>{children}</MainShell>
+
+        <footer className="relative z-10 mx-auto w-full max-w-[1100px] px-4 pb-8 pt-2 sm:px-6">
+          <div className="flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
+            <span>Andres Nowak</span>
+            <a
+              href="https://github.com/andresnowak"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition-colors hover:text-[var(--fg)]"
+            >
+              github.com/andresnowak
+            </a>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+}
