@@ -1,0 +1,91 @@
+{
+  "title": "Top-k Router Thresholding in 3D (Interactive)",
+  "type": "iso-bars",
+  "rows": 4,
+  "cols": 8,
+  "maxHeight": 0.45,
+  "xLabel": "32 routed experts on floor · bar height = top-k router score g_i (drag p to prune)",
+  "threshold": {
+    "label": "Threshold p",
+    "default": 0.05,
+    "min": 0,
+    "max": 0.25,
+    "step": 0.01
+  },
+  "animation": {
+    "type": "stagger",
+    "duration": 1500
+  },
+  "presets": [
+    {
+      "label": "Easy token (\"the\")",
+      "bars": [
+        {
+          "row": 0,
+          "col": 2,
+          "value": 0.42
+        },
+        {
+          "row": 1,
+          "col": 5,
+          "value": 0.14
+        },
+        {
+          "row": 2,
+          "col": 1,
+          "value": 0.04
+        },
+        {
+          "row": 2,
+          "col": 6,
+          "value": 0.03
+        },
+        {
+          "row": 3,
+          "col": 3,
+          "value": 0.02
+        },
+        {
+          "row": 0,
+          "col": 7,
+          "value": 0.01
+        }
+      ]
+    },
+    {
+      "label": "Dense token (\"eigenvalue\")",
+      "bars": [
+        {
+          "row": 0,
+          "col": 4,
+          "value": 0.24
+        },
+        {
+          "row": 1,
+          "col": 1,
+          "value": 0.2
+        },
+        {
+          "row": 1,
+          "col": 6,
+          "value": 0.17
+        },
+        {
+          "row": 2,
+          "col": 3,
+          "value": 0.14
+        },
+        {
+          "row": 3,
+          "col": 5,
+          "value": 0.11
+        },
+        {
+          "row": 3,
+          "col": 0,
+          "value": 0.03
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 /**
  * Safe recursive-descent math expression evaluator for function plots.
@@ -176,12 +176,63 @@ function formatTick(n, span = 1) {
   return Number(n.toFixed(decimals)).toString();
 }
 
+export const PLOT_ANIMATIONS = [
+  { id: "none", label: "None (static)" },
+  { id: "draw", label: "Draw (stroke left → right)" },
+  { id: "stagger", label: "Stagger (series cascade)" },
+  { id: "sweep", label: "Sweep (curtain reveal)" },
+  { id: "rise", label: "Rise (lift from axis)" },
+];
+
+function parseAnimationSpec(anim) {
+  if (!anim || anim === "none" || anim === false) {
+    return { type: "none", duration: 900 };
+  }
+  if (typeof anim === "string") {
+    return { type: anim, duration: 900 };
+  }
+  if (typeof anim === "object") {
+    const type = anim.type || "none";
+    const duration = Math.max(200, Math.min(3000, Number(anim.duration) || 900));
+    return { type, duration };
+  }
+  return { type: "none", duration: 900 };
+}
+
 export default function PlotBlock({ raw }) {
   const uid = useId().replace(/:/g, "");
   const clipId = `plot-clip-${uid}`;
   const insetClipId = `plot-inset-${uid}`;
+  const figureRef = useRef(null);
   const [hoverInfo, setHoverInfo] = useState(null);
   const [zoomed, setZoomed] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [playCount, setPlayCount] = useState(0);
+  const [presetIdx, setPresetIdx] = useState(0);
+  const [isoThreshold, setIsoThreshold] = useState(null);
+
+  useEffect(() => {
+    const node = figureRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const h = node.offsetHeight || 360;
+    const minRatio = Math.max(
+      0.25,
+      Math.min(0.65, (window.innerHeight * 0.65) / h)
+    );
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting && e.intersectionRatio >= minRatio)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: [minRatio, 0.75], rootMargin: "0px 0px -36px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const parsed = useMemo(() => {
     try {
@@ -196,6 +247,28 @@ export default function PlotBlock({ raw }) {
     if (!parsed.spec) return null;
     const spec = parsed.spec;
     const type = spec.type || "line";
+
+    if (type === "iso-bars") {
+      const rows = Math.max(1, Math.min(8, Number(spec.rows) || 4));
+      const cols = Math.max(1, Math.min(12, Number(spec.cols) || 8));
+      const presets =
+        Array.isArray(spec.presets) && spec.presets.length > 0
+          ? spec.presets
+          : [{ label: "Default", bars: Array.isArray(spec.bars) ? spec.bars : [] }];
+      const maxHeight = Number(spec.maxHeight) || 0.5;
+      const thresholdCfg = spec.threshold || null;
+      const specialRegion = spec.specialRegion || null;
+      return {
+        type: "iso-bars",
+        spec,
+        rows,
+        cols,
+        presets,
+        maxHeight,
+        thresholdCfg,
+        specialRegion,
+      };
+    }
 
     if (type === "bar") {
       const items = Array.isArray(spec.data) ? spec.data : [];
@@ -299,19 +372,478 @@ export default function PlotBlock({ raw }) {
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
+  const anim = parseAnimationSpec(computed.spec?.animation);
+  const isAnimated = anim.type !== "none";
+  const shouldPlay = isAnimated && inView;
+  const waitAnim = isAnimated && !inView;
+  const animKey = `${anim.type}-${anim.duration}-${playCount}-${zoomed ? "z" : "f"}`;
+
+  if (computed.type === "iso-bars") {
+    const {
+      spec,
+      rows,
+      cols,
+      presets,
+      maxHeight,
+      thresholdCfg,
+      specialRegion,
+    } = computed;
+    const safePresetIdx = Math.min(presetIdx, presets.length - 1);
+    const activePreset = presets[safePresetIdx] || presets[0];
+    const bars = Array.isArray(activePreset?.bars) ? activePreset.bars : [];
+
+    const hasThreshold = Boolean(thresholdCfg);
+    const defaultT =
+      hasThreshold && Number.isFinite(Number(thresholdCfg.default))
+        ? Number(thresholdCfg.default)
+        : 0;
+    const currentT = hasThreshold
+      ? isoThreshold !== null
+        ? isoThreshold
+        : defaultT
+      : 0;
+    const tMin = Number(thresholdCfg?.min ?? 0);
+    const tMax = Number(thresholdCfg?.max ?? 0.25);
+    const tStep = Number(thresholdCfg?.step ?? 0.01);
+
+    const specialFromCol = specialRegion ? Number(specialRegion.fromCol) : null;
+    const specialColor = specialRegion?.color || "#10b981";
+    const isSpecialCell = (c) =>
+      specialFromCol !== null && Number.isFinite(specialFromCol) && c >= specialFromCol;
+
+    const isBarActive = (b) => {
+      if (isSpecialCell(Number(b.col))) return false;
+      return hasThreshold ? Number(b.value) >= currentT : true;
+    };
+
+    const activeCount = bars.filter(isBarActive).length;
+    const skippedCount = bars.length - activeCount;
+
+    const IW = 640;
+    const IH = 330;
+    const tileW = Math.min(46, Math.floor(420 / (rows + cols) * 1.45));
+    const tileH = tileW * 0.5;
+    const maxBarPx = 128;
+    // Center the isometric floor horizontally & vertically
+    const gridCenterX = ((cols - rows) * tileW) / 4;
+    const originX = IW / 2 - gridCenterX;
+    const originY = 178 - ((rows + cols) * tileH) / 4 + 28;
+
+    const iso = (c, r, z = 0) => [
+      originX + (c - r) * (tileW / 2),
+      originY + (c + r) * (tileH / 2) - z,
+    ];
+    const pts = (arr) =>
+      arr.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+
+    const barLookup = new Map();
+    bars.forEach((b, i) => {
+      barLookup.set(`${b.row}-${b.col}`, { ...b, idx: i });
+    });
+
+    const slabDepth = 10;
+    const threshZ = Math.max(0, Math.min(1, currentT / maxHeight)) * maxBarPx;
+
+    // Floor platform perimeter corners
+    const pTL = iso(0, 0, 0);
+    const pTR = iso(cols, 0, 0);
+    const pBR = iso(cols, rows, 0);
+    const pBL = iso(0, rows, 0);
+    const pBLd = iso(0, rows, -slabDepth);
+    const pBRd = iso(cols, rows, -slabDepth);
+    const pTRd = iso(cols, 0, -slabDepth);
+
+    return (
+      <figure ref={figureRef} className="surface-card my-6 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            {spec.title && (
+              <figcaption className="font-display text-sm text-[var(--fg)]">
+                {spec.title}
+              </figcaption>
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-3 font-mono-tech text-[0.7rem] text-[var(--muted)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm bg-[var(--accent)]" />
+                {specialRegion ? "FFN Dispatched" : "Active"} ({activeCount}/{bars.length})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-sm border"
+                  style={
+                    specialRegion
+                      ? {
+                          borderColor: specialColor,
+                          backgroundColor: `${specialColor}28`,
+                        }
+                      : undefined
+                  }
+                />
+                {specialRegion?.label || "Skipped"} ({skippedCount})
+              </span>
+              {thresholdCfg && (
+                <span className="inline-flex items-center gap-1.5 text-[#f59e0b]">
+                  <span className="h-0.5 w-3 bg-[#f59e0b]" />
+                  {thresholdCfg.label || "p"} = {currentT.toFixed(2)}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {presets.length > 1 && (
+              <div className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 font-mono-tech text-[0.68rem]">
+                {presets.map((pr, idx) => (
+                  <button
+                    key={pr.label || idx}
+                    type="button"
+                    onClick={() => {
+                      setPresetIdx(idx);
+                      setPlayCount((c) => c + 1);
+                    }}
+                    className={`rounded px-2 py-0.5 transition-colors ${
+                      idx === safePresetIdx
+                        ? "bg-[var(--accent-soft)] text-[var(--accent)] font-medium"
+                        : "text-[var(--muted)] hover:text-[var(--fg)]"
+                    }`}
+                  >
+                    {pr.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isAnimated && (
+              <button
+                type="button"
+                onClick={() => {
+                  setInView(true);
+                  setPlayCount((c) => c + 1);
+                }}
+                className="rounded-md border border-[var(--border)] px-2 py-0.5 font-mono-tech text-[0.68rem] text-[var(--muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+                title="Replay 3D bar animation"
+              >
+                ↻ replay
+              </button>
+            )}
+          </div>
+        </div>
+
+        {thresholdCfg && (
+          <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)]/55 px-3 py-2 font-mono-tech text-[0.72rem]">
+            <span className="text-[var(--muted)]">
+              {thresholdCfg.label || "Threshold p"}:
+            </span>
+            <input
+              type="range"
+              min={tMin}
+              max={tMax}
+              step={tStep}
+              value={currentT}
+              onChange={(e) => setIsoThreshold(Number(e.target.value))}
+              className="h-1.5 flex-1 min-w-[140px] accent-[#f59e0b]"
+              aria-label={thresholdCfg.label || "Threshold"}
+            />
+            <span className="w-14 text-right font-semibold tabular-nums text-[var(--fg)]">
+              {currentT.toFixed(2)}
+            </span>
+          </div>
+        )}
+
+        <svg
+          key={`${animKey}-${safePresetIdx}`}
+          viewBox={`0 0 ${IW} ${IH}`}
+          className="h-auto w-full"
+          role="img"
+          aria-label={spec.title || "3D isometric expert routing view"}
+        >
+          {/* 3D Floor Platform Sides */}
+          <polygon
+            points={pts([pBL, pBR, pBRd, pBLd])}
+            fill="var(--bg)"
+            stroke="var(--border-strong)"
+            strokeWidth="1"
+          />
+          <polygon
+            points={pts([pBR, pTR, pTRd, pBRd])}
+            fill="var(--border)"
+            fillOpacity="0.45"
+            stroke="var(--border-strong)"
+            strokeWidth="1"
+          />
+
+          {/* Floor Grid Tiles */}
+          {Array.from({ length: rows }).map((_, r) =>
+            Array.from({ length: cols }).map((__, c) => {
+              const bar = barLookup.get(`${r}-${c}`);
+              const isSelected = Boolean(bar);
+              const inSpecial = isSpecialCell(c);
+              const isActive = isSelected && isBarActive(bar);
+              const tilePts = pts([
+                iso(c, r, 0),
+                iso(c + 1, r, 0),
+                iso(c + 1, r + 1, 0),
+                iso(c, r + 1, 0),
+              ]);
+              return (
+                <polygon
+                  key={`tile-${r}-${c}`}
+                  points={tilePts}
+                  fill={
+                    inSpecial
+                      ? specialColor
+                      : isActive
+                        ? "var(--accent-soft)"
+                        : isSelected
+                          ? "var(--bg)"
+                          : "var(--bg-elevated)"
+                  }
+                  fillOpacity={inSpecial ? (isSelected ? "0.22" : "0.09") : "1"}
+                  stroke={inSpecial ? specialColor : "var(--border)"}
+                  strokeOpacity={inSpecial ? "0.45" : "1"}
+                  strokeWidth="0.9"
+                />
+              );
+            })
+          )}
+
+          {/* Optional floor zone divider line (e.g. FFN experts vs Zero experts) */}
+          {specialFromCol !== null &&
+            specialFromCol > 0 &&
+            specialFromCol < cols && (
+              <g>
+                <line
+                  x1={iso(specialFromCol, 0, 0)[0]}
+                  y1={iso(specialFromCol, 0, 0)[1]}
+                  x2={iso(specialFromCol, rows, 0)[0]}
+                  y2={iso(specialFromCol, rows, 0)[1]}
+                  stroke={specialColor}
+                  strokeWidth="1.6"
+                  strokeDasharray="4 3"
+                />
+                <text
+                  x={iso((specialFromCol + cols) / 2, rows, -slabDepth)[0] + 10}
+                  y={iso((specialFromCol + cols) / 2, rows, -slabDepth)[1] + 16}
+                  textAnchor="middle"
+                  className="font-mono-tech"
+                  fontSize="9.5"
+                  fontWeight="600"
+                  fill={specialColor}
+                >
+                  {specialRegion?.shortLabel || "Zero Experts (0 FLOPs)"}
+                </text>
+              </g>
+            )}
+
+          {/* Subtle back edges of threshold plane */}
+          {thresholdCfg && currentT > 0 && (
+            <polyline
+              points={pts([
+                iso(0, rows, threshZ),
+                iso(0, 0, threshZ),
+                iso(cols, 0, threshZ),
+              ])}
+              fill="none"
+              stroke="#f59e0b"
+              strokeWidth="1"
+              strokeDasharray="4 3"
+              opacity="0.55"
+            />
+          )}
+
+          {/* 3D Isometric Bars (painter's order: back to front) */}
+          {Array.from({ length: rows }).map((_, r) =>
+            Array.from({ length: cols }).map((__, c) => {
+              const bar = barLookup.get(`${r}-${c}`);
+              if (!bar) return null;
+
+              const val = Number(bar.value) || 0;
+              const inSpecial = isSpecialCell(c);
+              const isActive = isBarActive(bar);
+              const barColor = inSpecial
+                ? specialColor
+                : isActive
+                  ? "var(--accent)"
+                  : "var(--muted)";
+              const h = Math.max(
+                6,
+                Math.min(maxBarPx, (val / maxHeight) * maxBarPx)
+              );
+              const inset = 0.16;
+              const c0 = c + inset;
+              const c1 = c + 1 - inset;
+              const r0 = r + inset;
+              const r1 = r + 1 - inset;
+
+              const bBL = iso(c0, r1, 0);
+              const bBR = iso(c1, r1, 0);
+              const bTR = iso(c1, r0, 0);
+              const tTL = iso(c0, r0, h);
+              const tTR = iso(c1, r0, h);
+              const tBR = iso(c1, r1, h);
+              const tBL = iso(c0, r1, h);
+              const topCenter = iso(c + 0.5, r + 0.5, h);
+
+              const perBarDur =
+                anim.type === "stagger"
+                  ? Math.max(250, Math.round(anim.duration * 0.45))
+                  : anim.duration;
+              const barStep =
+                anim.type === "stagger"
+                  ? Math.round(
+                      (anim.duration * 0.55) / Math.max(1, bars.length - 1)
+                    )
+                  : anim.type === "rise" || anim.type === "draw"
+                    ? Math.round(
+                        (anim.duration * 0.3) / Math.max(1, bars.length - 1)
+                      )
+                    : 0;
+              const barDelay = bar.idx * barStep;
+
+              return (
+                <g
+                  key={`bar-${r}-${c}`}
+                  className={shouldPlay ? "plot-anim-rise" : undefined}
+                  style={
+                    waitAnim
+                      ? { opacity: 0 }
+                      : shouldPlay
+                        ? {
+                            animationDuration: `${perBarDur}ms`,
+                            animationDelay: `${barDelay}ms`,
+                          }
+                        : undefined
+                  }
+                >
+                  {/* Left face */}
+                  <polygon
+                    points={pts([bBL, bBR, tBR, tBL])}
+                    fill={barColor}
+                    fillOpacity={isActive ? "0.78" : inSpecial ? "0.26" : "0.18"}
+                    stroke={barColor}
+                    strokeOpacity={isActive ? "0.9" : inSpecial ? "0.85" : "0.45"}
+                    strokeDasharray={isActive ? undefined : "3 2"}
+                    strokeWidth="0.9"
+                  />
+                  {/* Right face */}
+                  <polygon
+                    points={pts([bBR, bTR, tTR, tBR])}
+                    fill={barColor}
+                    fillOpacity={isActive ? "0.55" : inSpecial ? "0.18" : "0.12"}
+                    stroke={barColor}
+                    strokeOpacity={isActive ? "0.9" : inSpecial ? "0.85" : "0.45"}
+                    strokeDasharray={isActive ? undefined : "3 2"}
+                    strokeWidth="0.9"
+                  />
+                  {/* Top face */}
+                  <polygon
+                    points={pts([tTL, tTR, tBR, tBL])}
+                    fill={barColor}
+                    fillOpacity={isActive ? "0.96" : inSpecial ? "0.34" : "0.24"}
+                    stroke={isActive ? "var(--fg)" : barColor}
+                    strokeOpacity={isActive ? "0.2" : inSpecial ? "0.9" : "0.5"}
+                    strokeDasharray={isActive ? undefined : "3 2"}
+                    strokeWidth="0.8"
+                  />
+                  {/* Score label floating above bar */}
+                  <text
+                    x={topCenter[0]}
+                    y={topCenter[1] - 6}
+                    textAnchor="middle"
+                    className="font-mono-tech"
+                    fontSize="9.5"
+                    fontWeight={isActive || inSpecial ? "600" : "400"}
+                    fill={
+                      inSpecial
+                        ? specialColor
+                        : isActive
+                          ? "var(--fg)"
+                          : "var(--muted)"
+                    }
+                    opacity={isActive || inSpecial ? "1" : "0.65"}
+                  >
+                    {inSpecial ? "0 FLOPs" : val.toFixed(2)}
+                  </text>
+                </g>
+              );
+            })
+          )}
+
+          {/* Translucent threshold plane across front */}
+          {thresholdCfg && currentT > 0 && (
+            <g className="pointer-events-none">
+              <polygon
+                points={pts([
+                  iso(0, 0, threshZ),
+                  iso(cols, 0, threshZ),
+                  iso(cols, rows, threshZ),
+                  iso(0, rows, threshZ),
+                ])}
+                fill="#f59e0b"
+                fillOpacity="0.08"
+                stroke="#f59e0b"
+                strokeWidth="1.25"
+                strokeDasharray="5 3"
+              />
+              <text
+                x={iso(cols, 0, threshZ)[0] + 8}
+                y={iso(cols, 0, threshZ)[1] + 3}
+                className="font-mono-tech"
+                fontSize="10"
+                fontWeight="600"
+                fill="#f59e0b"
+              >
+                p = {currentT.toFixed(2)}
+              </text>
+            </g>
+          )}
+
+          {/* Floor axis caption */}
+          <text
+            x={IW / 2}
+            y={IH - 10}
+            textAnchor="middle"
+            className="font-mono-tech"
+            fontSize="10"
+            fill="var(--muted)"
+          >
+            {spec.xLabel ||
+              `${rows * cols} routed experts on floor · bar height = router score g_i`}
+          </text>
+        </svg>
+      </figure>
+    );
+  }
+
   if (computed.type === "bar") {
     const { spec, items, maxVal } = computed;
     const step = plotW / Math.max(1, items.length);
     const barW = Math.min(48, step * 0.58);
 
     return (
-      <figure className="surface-card my-6 p-5">
-        {spec.title && (
-          <figcaption className="mb-3 font-display text-sm text-[var(--fg)]">
-            {spec.title}
-          </figcaption>
-        )}
+      <figure ref={figureRef} className="surface-card my-6 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {spec.title && (
+            <figcaption className="font-display text-sm text-[var(--fg)]">
+              {spec.title}
+            </figcaption>
+          )}
+          {isAnimated && (
+            <button
+              type="button"
+              onClick={() => {
+                setInView(true);
+                setPlayCount((c) => c + 1);
+              }}
+              className="rounded-md border border-[var(--border)] px-2 py-0.5 font-mono-tech text-[0.68rem] text-[var(--muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+              title="Replay chart animation"
+            >
+              ↻ replay
+            </button>
+          )}
+        </div>
         <svg
+          key={animKey}
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full overflow-visible"
           role="img"
@@ -348,6 +880,15 @@ export default function PlotBlock({ raw }) {
             const barH = (val / maxVal) * plotH;
             const x = pad.left + idx * step + (step - barW) / 2;
             const y = pad.top + plotH - barH;
+            const barStep =
+              anim.type === "stagger" || anim.type === "rise"
+                ? Math.round((anim.duration * 0.45) / Math.max(1, items.length - 1))
+                : 0;
+            const barDur =
+              anim.type === "stagger"
+                ? Math.max(250, Math.round(anim.duration * 0.55))
+                : anim.duration;
+            const delayMs = idx * barStep;
             return (
               <g key={idx}>
                 <rect
@@ -357,7 +898,16 @@ export default function PlotBlock({ raw }) {
                   height={Math.max(0, barH)}
                   rx="4"
                   fill={d.color || SERIES_COLORS[idx % SERIES_COLORS.length]}
-                  opacity="0.9"
+                  opacity={waitAnim ? "0" : "0.9"}
+                  className={shouldPlay ? "plot-anim-bar" : undefined}
+                  style={
+                    shouldPlay
+                      ? {
+                          animationDuration: `${barDur}ms`,
+                          animationDelay: `${delayMs}ms`,
+                        }
+                      : undefined
+                  }
                 />
                 <text
                   x={x + barW / 2}
@@ -436,7 +986,7 @@ export default function PlotBlock({ raw }) {
     (1 - (y - zMinY) / (zMaxY - zMinY)) * insetPlotH;
 
   return (
-    <figure className="surface-card my-6 p-5">
+    <figure ref={figureRef} className="surface-card my-6 p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         {spec.title && (
           <figcaption className="font-display text-sm text-[var(--fg)]">
@@ -469,10 +1019,24 @@ export default function PlotBlock({ raw }) {
               {zoomed ? "Reset zoom" : zoomSpec.label || "Zoom in"}
             </button>
           )}
+          {isAnimated && (
+            <button
+              type="button"
+              onClick={() => {
+                setInView(true);
+                setPlayCount((c) => c + 1);
+              }}
+              className="rounded-md border border-[var(--border)] px-2 py-0.5 font-mono-tech text-[0.68rem] text-[var(--muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+              title="Replay chart animation"
+            >
+              ↻ replay
+            </button>
+          )}
         </div>
       </div>
 
       <svg
+        key={animKey}
         viewBox={`0 0 ${W} ${H}`}
         className="h-auto w-full"
         role="img"
@@ -604,7 +1168,31 @@ export default function PlotBlock({ raw }) {
         })}
 
         {/* Lines clipped strictly to plot bounds; data-point markers kept full circles */}
-        {series.map((s) => {
+        <g
+          className={
+            shouldPlay && anim.type === "sweep" ? "plot-anim-sweep" : undefined
+          }
+          style={
+            waitAnim
+              ? { opacity: 0 }
+              : shouldPlay && anim.type === "sweep"
+                ? { animationDuration: `${anim.duration}ms` }
+                : undefined
+          }
+        >
+        {series.map((s, sIdx) => {
+          const staggerSpan = Math.round(anim.duration * 0.5);
+          const perSeriesDur =
+            anim.type === "stagger" && series.length > 1
+              ? Math.max(250, anim.duration - staggerSpan)
+              : anim.duration;
+          const seriesDelay =
+            anim.type === "stagger" && series.length > 1
+              ? Math.round((sIdx / (series.length - 1)) * staggerSpan)
+              : anim.type === "rise" && series.length > 1
+                ? Math.round((sIdx / (series.length - 1)) * anim.duration * 0.35)
+                : 0;
+
           if (type === "scatter") {
             return (
               <g key={s.label}>
@@ -618,6 +1206,25 @@ export default function PlotBlock({ raw }) {
                       r="4"
                       fill={s.color}
                       opacity="0.88"
+                      className={
+                        shouldPlay && anim.type !== "sweep"
+                          ? "plot-anim-dot"
+                          : undefined
+                      }
+                      style={
+                        shouldPlay && anim.type !== "sweep"
+                          ? {
+                              animationDelay: `${
+                                seriesDelay +
+                                Math.round(
+                                  (i / Math.max(1, s.points.length - 1)) *
+                                    perSeriesDur *
+                                    0.8
+                                )
+                              }ms`,
+                            }
+                          : undefined
+                      }
                       onMouseEnter={() =>
                         setHoverInfo({
                           x: sx(pt.x),
@@ -638,16 +1245,41 @@ export default function PlotBlock({ raw }) {
             )
             .join(" ");
 
+          const useDraw =
+            shouldPlay && (anim.type === "draw" || anim.type === "stagger");
+          const useRise = shouldPlay && anim.type === "rise";
+
           return (
-            <g key={s.label}>
+            <g
+              key={s.label}
+              className={useRise ? "plot-anim-rise" : undefined}
+              style={
+                useRise
+                  ? {
+                      animationDuration: `${perSeriesDur}ms`,
+                      animationDelay: `${seriesDelay}ms`,
+                    }
+                  : undefined
+              }
+            >
               <path
                 d={pathD}
+                pathLength={useDraw ? 1 : undefined}
                 fill="none"
                 stroke={s.color}
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 clipPath={`url(#${clipId})`}
+                className={useDraw ? "plot-anim-draw" : undefined}
+                style={
+                  useDraw
+                    ? {
+                        animationDuration: `${perSeriesDur}ms`,
+                        animationDelay: `${seriesDelay}ms`,
+                      }
+                    : undefined
+                }
               />
               {s.points.length <= 24 &&
                 s.points
@@ -659,6 +1291,21 @@ export default function PlotBlock({ raw }) {
                       cy={sy(pt.y)}
                       r="3.8"
                       fill={s.color}
+                      className={useDraw ? "plot-anim-dot" : undefined}
+                      style={
+                        useDraw
+                          ? {
+                              animationDelay: `${
+                                seriesDelay +
+                                Math.round(
+                                  (i / Math.max(1, s.points.length - 1)) *
+                                    perSeriesDur *
+                                    0.88
+                                )
+                              }ms`,
+                            }
+                          : undefined
+                      }
                       onMouseEnter={() =>
                         setHoverInfo({
                           x: sx(pt.x),
@@ -671,6 +1318,7 @@ export default function PlotBlock({ raw }) {
             </g>
           );
         })}
+        </g>
 
         {/* Optional zoomed inset box (click to expand full chart) */}
         {showInset && (() => {

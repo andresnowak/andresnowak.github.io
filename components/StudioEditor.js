@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
-import PlotBlock from "@/components/PlotBlock";
+import PlotBlock, { PLOT_ANIMATIONS } from "@/components/PlotBlock";
 import {
   estimateReadingTime,
   formatDate,
@@ -157,6 +157,7 @@ export default function StudioEditor({
   const [plotNameInput, setPlotNameInput] = useState("");
   const [plotRaw, setPlotRaw] = useState("");
   const [plotSavedAt, setPlotSavedAt] = useState(0);
+  const [plotReplayKey, setPlotReplayKey] = useState(0);
 
   // Shared UI state
   const [dirty, setDirty] = useState(false);
@@ -176,10 +177,48 @@ export default function StudioEditor({
   const presenceTimerRef = useRef(null);
   const autoSaveTimerRef = useRef(null);
   const scrollSyncRafRef = useRef(null);
+  const loadSeqRef = useRef(0);
 
   const previewBlocks = useMemo(
     () => parseMarkdownToBlocks(content, plotsMap),
     [content, plotsMap]
+  );
+
+  const plotAnimConfig = useMemo(() => {
+    try {
+      const parsed = JSON.parse(plotRaw || "{}");
+      const a = parsed?.animation;
+      if (!a || a === "none") return { type: "none", duration: 900 };
+      if (typeof a === "string") return { type: a, duration: 900 };
+      return {
+        type: a.type || "none",
+        duration: Number(a.duration) || 900,
+      };
+    } catch {
+      return { type: "none", duration: 900 };
+    }
+  }, [plotRaw]);
+
+  const updatePlotAnimation = useCallback(
+    (nextType, nextDuration = plotAnimConfig.duration) => {
+      try {
+        const parsed = JSON.parse(plotRaw || "{}");
+        if (!nextType || nextType === "none") {
+          delete parsed.animation;
+        } else {
+          parsed.animation = {
+            type: nextType,
+            duration: Number(nextDuration) || 900,
+          };
+        }
+        const formatted = JSON.stringify(parsed, null, 2);
+        setPlotRaw(formatted);
+        setDirty(true);
+      } catch {
+        setStatus("Fix invalid JSON before changing animation");
+      }
+    },
+    [plotAnimConfig.duration, plotRaw]
   );
 
   const scrollPreviewToLine = useCallback(
@@ -332,13 +371,18 @@ export default function StudioEditor({
   );
 
   const loadPost = useCallback(async (targetSlug, quiet = false) => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    const seq = ++loadSeqRef.current;
     try {
       const res = await fetch(
         `/api/studio/?slug=${encodeURIComponent(targetSlug)}`
       );
-      if (!res.ok) return;
+      if (!res.ok || seq !== loadSeqRef.current) return;
       const data = await res.json();
-      if (!data.post) return;
+      if (!data.post || seq !== loadSeqRef.current) return;
       setEditorKind("post");
       setActiveSlug(data.post.slug);
       setTitle(data.post.title);
@@ -362,13 +406,18 @@ export default function StudioEditor({
   }, []);
 
   const loadPlot = useCallback(async (targetName, quiet = false) => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    const seq = ++loadSeqRef.current;
     try {
       const res = await fetch(
         `/api/studio/?plot=${encodeURIComponent(targetName)}`
       );
-      if (!res.ok) return;
+      if (!res.ok || seq !== loadSeqRef.current) return;
       const data = await res.json();
-      if (!data.plot) return;
+      if (!data.plot || seq !== loadSeqRef.current) return;
       setEditorKind("plot");
       setActivePlotName(data.plot.name);
       setPlotNameInput(data.plot.name);
@@ -388,6 +437,7 @@ export default function StudioEditor({
 
   const handleSave = useCallback(
     async (isAuto = false) => {
+      const seq = loadSeqRef.current;
       if (editorKind === "plot") {
         if (!plotNameInput.trim()) {
           if (!isAuto) setStatus("Enter a plot filename before saving.");
@@ -413,6 +463,7 @@ export default function StudioEditor({
           }
           setPlots(data.plots || []);
           if (data.plotsMap) setPlotsMap(data.plotsMap);
+          if (seq !== loadSeqRef.current) return;
           setActivePlotName(data.plot.name);
           setPlotNameInput(data.plot.name);
           setPlotSavedAt(data.plot.updatedAt || Date.now());
@@ -460,6 +511,7 @@ export default function StudioEditor({
         }
         setPosts(data.posts || []);
         if (data.plotsMap) setPlotsMap(data.plotsMap);
+        if (seq !== loadSeqRef.current) return;
         setActiveSlug(data.post.slug);
         setSlug(data.post.slug);
         setLastSavedAt(data.post.updatedAt || Date.now());
@@ -884,7 +936,58 @@ export default function StudioEditor({
                 />
               </label>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="space-y-1">
+                  <span className="block font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+                    Animation
+                  </span>
+                  <select
+                    value={plotAnimConfig.type}
+                    onChange={(e) =>
+                      updatePlotAnimation(e.target.value, plotAnimConfig.duration)
+                    }
+                    className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-2.5 py-1.5 font-mono-tech text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+                  >
+                    {PLOT_ANIMATIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {plotAnimConfig.type !== "none" && (
+                  <>
+                    <label className="space-y-1">
+                      <span className="block font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+                        Speed ({plotAnimConfig.duration}ms)
+                      </span>
+                      <input
+                        type="range"
+                        min={400}
+                        max={3000}
+                        step={100}
+                        value={plotAnimConfig.duration}
+                        onChange={(e) =>
+                          updatePlotAnimation(
+                            plotAnimConfig.type,
+                            Number(e.target.value)
+                          )
+                        }
+                        className="h-7 w-28 accent-[var(--accent)]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setPlotReplayKey((k) => k + 1)}
+                      className="btn-secondary px-3 py-1.5 font-mono-tech text-xs"
+                      title="Replay animation from start"
+                    >
+                      ↻ Replay
+                    </button>
+                  </>
+                )}
+
                 <code className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 font-mono-tech text-[0.72rem] text-[var(--fg-secondary)]">
                   ![plot]({plotNameInput || "name.json"})
                 </code>
@@ -932,11 +1035,20 @@ export default function StudioEditor({
 
               {viewMode !== "edit" && (
                 <div className="surface-card flex flex-col overflow-hidden">
-                  <div className="border-b border-[var(--border)] px-4 py-2 font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                    Live SVG Preview
+                  <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2 font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+                    <span>Live SVG Preview</span>
+                    {plotAnimConfig.type !== "none" && (
+                      <button
+                        type="button"
+                        onClick={() => setPlotReplayKey((k) => k + 1)}
+                        className="rounded border border-[var(--border)] px-2 py-0.5 text-[0.65rem] normal-case text-[var(--fg-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      >
+                        ↻ Replay animation
+                      </button>
+                    )}
                   </div>
                   <div className="min-h-[540px] overflow-y-auto p-6">
-                    <PlotBlock raw={plotRaw} />
+                    <PlotBlock key={plotReplayKey} raw={plotRaw} />
                   </div>
                 </div>
               )}

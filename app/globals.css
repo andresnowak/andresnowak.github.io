@@ -383,3 +383,118 @@ body {
   background: color-mix(in srgb, var(--accent) 5%, transparent);
   border-radius: 4px;
 }
+
+/* ==========================================================================
+   OPT-IN SVG PLOT ANIMATIONS
+   ========================================================================== */
+@keyframes plot-draw-stroke {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes plot-fade-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes plot-sweep-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes plot-rise-y {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes plot-bar-rise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.plot-anim-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation-name: plot-draw-stroke;
+  animation-duration: 900ms;
+  animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  animation-fill-mode: forwards;
+}
+
+.plot-anim-dot {
+  opacity: 0;
+  will-change: opacity, transform;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: plot-fade-pop;
+  animation-duration: 260ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+.plot-anim-sweep {
+  will-change: clip-path;
+  clip-path: inset(0 100% 0 0);
+  animation-name: plot-sweep-x;
+  animation-duration: 900ms;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.plot-anim-rise {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation-name: plot-rise-y;
+  animation-duration: 700ms;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: forwards;
+}
+
+.plot-anim-bar {
+  will-change: transform;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  transform: scaleY(0);
+  animation-name: plot-bar-rise;
+  animation-duration: 700ms;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plot-anim-draw,
+  .plot-anim-dot,
+  .plot-anim-sweep,
+  .plot-anim-rise,
+  .plot-anim-bar {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    clip-path: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

@@ -29,15 +29,7 @@ $$
 
 To test how much of that top-$k$ computation is effectively redundant, we apply a simple hard threshold $p$ to the router weight outputs at inference time, setting $g_{i,t} = 0$ whenever $g_{i,t} < p$ (skipping that expert's FFN entirely):
 
-```mermaid
-flowchart LR
-  X["Token x_t"] --> R["Router Top-k"]
-  R --> T{"Score g_i >= p?"}
-  T -- Yes --> FFN["Run FFN_i(x_t)"]
-  T -- No --> SKIP["Skip (g_i = 0)"]
-  FFN --> SUM["Weighted Sum + Shared + Residual"]
-  SKIP --> SUM
-```
+![plot](router-threshold-3d.json)
 
 We evaluated three open base MoEs (via [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness)) with noticeably different architectures and balancing strategies:
 
@@ -81,14 +73,7 @@ $$
 E_i(x) = \begin{cases} \text{FFN}_i(x), & i \in \mathcal{S}_{\text{FFN}}, \\ 0, & i \in \mathcal{S}_{\text{zero}}. \end{cases}
 $$
 
-```mermaid
-flowchart LR
-  T["Token X_t"] --> G["Router Top-k + Post-Softmax"]
-  G -->|"e in S_FFN"| D["Dispatch to FFN Expert"]
-  G -->|"e in S_zero"| S["Skip Dispatch (0 FLOPs)"]
-  D --> O["Weighted Sum + Residual X_t"]
-  S --> O
-```
+![plot](zero-experts-3d.json)
 
 ### Why only pure zero experts ($x \mapsto 0$) instead of identity ($x \mapsto x$)?
 

@@ -81,6 +81,33 @@ Any line or scatter plot JSON supports:
   }
   ```
 
+- **`animation`**: opt-in scroll-triggered animation (off by default, respects `prefers-reduced-motion`, adds a `↻ replay` button). Supported types: `"none"`, `"draw"` (stroke left-to-right), `"stagger"` (series cascade), `"sweep"` (curtain reveal), `"rise"` (lift/grow from axis):
+  ```json
+  "animation": {
+    "type": "sweep",
+    "duration": 900
+  }
+  ```
+
+### 3D Isometric Bar Grid (`"type": "iso-bars"`)
+
+Interactive 3D isometric floor grid with extruded bars, optional translucent threshold plane slider, and preset switcher (e.g., visualizing MoE top-$k$ routing and thresholding):
+
+```json
+{
+  "title": "Top-k Router Thresholding in 3D",
+  "type": "iso-bars",
+  "rows": 4,
+  "cols": 8,
+  "maxHeight": 0.45,
+  "threshold": { "label": "Threshold p", "default": 0.05, "min": 0, "max": 0.25, "step": 0.01 },
+  "animation": { "type": "stagger", "duration": 900 },
+  "presets": [
+    { "label": "Preset A", "bars": [{ "row": 0, "col": 2, "value": 0.42 }] }
+  ]
+}
+```
+
 ### Bar Chart
 
 ```plot

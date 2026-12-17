@@ -18,7 +18,7 @@
       "label": "ARC-Easy",
       "data": [
         {
-          "x": 0.0,
+          "x": 0,
           "y": 0.8182
         },
         {
@@ -43,7 +43,7 @@
       "label": "HellaSwag (acc_norm)",
       "data": [
         {
-          "x": 0.0,
+          "x": 0,
           "y": 0.76
         },
         {
@@ -68,7 +68,7 @@
       "label": "Winogrande",
       "data": [
         {
-          "x": 0.0,
+          "x": 0,
           "y": 0.6867
         },
         {
@@ -93,7 +93,7 @@
       "label": "MMLU",
       "data": [
         {
-          "x": 0.0,
+          "x": 0,
           "y": 0.6342
         },
         {
@@ -114,5 +114,9 @@
         }
       ]
     }
-  ]
+  ],
+  "animation": {
+    "type": "stagger",
+    "duration": 2500
+  }
 }
