@@ -31,10 +31,10 @@ export default function RexAbout({ latestPost }) {
 
   return (
     <div className="surface-card surface-hero overflow-hidden">
-      <div className="grid md:grid-cols-[248px_1fr]">
+      <div className="grid md:min-h-[min(700px,calc(100vh-165px))] md:grid-cols-[260px_1fr]">
         {/* Left Sidebar Rail */}
-        <aside className="flex flex-col justify-between border-b border-[var(--border)] bg-[var(--bg)]/55 p-4 md:border-b-0 md:border-r">
-          <div className="space-y-4">
+        <aside className="flex flex-col justify-between border-b border-[var(--border)] bg-[var(--bg)]/55 p-5 md:border-b-0 md:border-r">
+          <div className="space-y-5">
             <div className="flex items-center gap-3">
               <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-[var(--border)] shadow-sm">
                 <Image
@@ -137,7 +137,7 @@ export default function RexAbout({ latestPost }) {
           {/* Pane 0: Profile / About */}
           <section
             onClick={() => setFocusedPane("profile")}
-            className="relative p-5 transition-colors sm:p-6"
+            className="relative flex flex-[1.2] flex-col justify-between p-6 transition-colors sm:p-8 lg:p-9"
           >
             {focusedPane === "profile" && (
               <span
@@ -145,7 +145,7 @@ export default function RexAbout({ latestPost }) {
                 aria-hidden="true"
               />
             )}
-            <div className="mb-3 flex items-center justify-between text-[0.7rem] text-[var(--muted)]">
+            <div className="mb-4 flex items-center justify-between text-[0.7rem] text-[var(--muted)]">
               <span className="flex items-center gap-2">
                 <span
                   className={`rounded px-1.5 py-0.5 transition-colors ${
@@ -167,11 +167,11 @@ export default function RexAbout({ latestPost }) {
               <span>utf-8 · md</span>
             </div>
 
-            <div className="space-y-3.5">
-              <h1 className="font-display text-2xl text-[var(--fg)] sm:text-3xl">
+            <div className="my-auto space-y-5 py-3">
+              <h1 className="font-display text-3xl text-[var(--fg)] sm:text-[2.15rem]">
                 Hi, I&apos;m Andres Nowak.
               </h1>
-              <p className="max-w-2xl text-[0.94rem] leading-[1.72] text-[var(--fg-secondary)]">
+              <p className="max-w-2xl text-[0.98rem] leading-[1.8] text-[var(--fg-secondary)]">
                 I work across{" "}
                 <span className="font-medium text-[var(--fg)]">
                   software engineering, AI, and systems
@@ -181,7 +181,7 @@ export default function RexAbout({ latestPost }) {
                 graphs.
               </p>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <Link
                   href="/blog"
                   className="btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
@@ -203,10 +203,10 @@ export default function RexAbout({ latestPost }) {
           </section>
 
           {/* Bottom Split: Pane 1 (zsh) + Pane 2 (latest-post) */}
-          <div className="grid divide-y divide-[var(--border)] lg:grid-cols-[1.35fr_1fr] lg:divide-x lg:divide-y-0">
+          <div className="grid flex-1 divide-y divide-[var(--border)] lg:grid-cols-[1.35fr_1fr] lg:divide-x lg:divide-y-0">
             <section
               onClick={() => setFocusedPane("shell")}
-              className="relative bg-[var(--bg)]/45 p-5"
+              className="relative flex flex-col bg-[var(--bg)]/45 p-6"
             >
               {focusedPane === "shell" && (
                 <span
@@ -240,7 +240,7 @@ export default function RexAbout({ latestPost }) {
 
             <section
               onClick={() => setFocusedPane("latest")}
-              className="relative flex flex-col justify-between p-5"
+              className="relative flex flex-col justify-between p-6"
             >
               {focusedPane === "latest" && (
                 <span

@@ -17,10 +17,18 @@ export default function MarkdownRenderer({ blocks }) {
     <div className="space-y-4">
       {blocks.map((block, idx) => {
         if (block.type === "mermaid") {
-          return <MermaidBlock key={`m-${idx}`} code={block.code} />;
+          return (
+            <div key={`m-${idx}`} data-source-line={block.startLine}>
+              <MermaidBlock code={block.code} />
+            </div>
+          );
         }
         if (block.type === "plot") {
-          return <PlotBlock key={`p-${idx}`} raw={block.raw} />;
+          return (
+            <div key={`p-${idx}`} data-source-line={block.startLine}>
+              <PlotBlock raw={block.raw} />
+            </div>
+          );
         }
         return (
           <div

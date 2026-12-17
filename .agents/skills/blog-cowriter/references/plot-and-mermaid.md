@@ -2,9 +2,19 @@
 
 ## `plot` Blocks (Theme-Aware SVG Graphs)
 
-Rendered by `components/PlotBlock.js`. All curves are clipped cleanly to `yDomain` inside the plot frame.
+Rendered by `components/PlotBlock.js`. All curves are clipped cleanly to `yDomain` inside the plot frame while keeping edge data-point markers unclipped.
 
-### Function Plot
+### Preferred: External Plot Files (`content/plots/*.json`)
+
+Keep `.md` posts clean by saving plot JSON in `content/plots/<name>.json` and importing it with a single line in Markdown:
+
+```markdown
+![plot](qwen7b-tflops.json)
+```
+
+Studio lists all `content/plots/*.json` files in the left sidebar (`PLOTS`), lets you edit them side-by-side with live SVG preview, and provides a `+` button to insert `![plot](...)` at the cursor.
+
+### Inline Function Plot (for quick small plots)
 
 ```plot
 {
@@ -49,6 +59,27 @@ Set `"type": "line"` (default) or `"type": "scatter"`:
   ]
 }
 ```
+
+### Optional Reusable Plot Features (`vlines` & `zoom`)
+
+Any line or scatter plot JSON supports:
+
+- **`vlines`**: vertical dashed reference callouts (e.g., threshold or effective top-$k$ markers):
+  ```json
+  "vlines": [
+    { "x": 0.05, "label": "p = 0.05 (~40% skipped, avg k ≈ 3.6)" }
+  ]
+  ```
+- **`zoom`**: interactive zoom preset button + optional always-visible inset (`inset: true`, clickable to expand full-chart). Set `"insetPosition"` to `"top-right"` (default), `"top-left"`, `"bottom-right"`, or `"bottom-left"` to place the inset in an empty quadrant:
+  ```json
+  "zoom": {
+    "label": "Zoom: decay (4.5k–6.3k)",
+    "xDomain": [4500, 6300],
+    "yDomain": [2.48, 2.62],
+    "inset": true,
+    "insetPosition": "top-right"
+  }
+  ```
 
 ### Bar Chart
 

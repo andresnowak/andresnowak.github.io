@@ -164,17 +164,24 @@ const SERIES_COLORS = [
   "#f472b6",
 ];
 
-function formatTick(n) {
+function formatTick(n, span = 1) {
   if (Math.abs(n) < 1e-10) return "0";
-  if (Math.abs(n) >= 1000 || (Math.abs(n) < 0.01 && n !== 0)) {
+  if (Math.abs(n) >= 1000) {
+    return `${Number((n / 1000).toFixed(1))}k`;
+  }
+  if (Math.abs(n) < 0.01 && n !== 0) {
     return n.toExponential(1);
   }
-  return Number(n.toFixed(2)).toString();
+  const decimals = span > 0 && span < 0.25 ? 3 : 2;
+  return Number(n.toFixed(decimals)).toString();
 }
 
 export default function PlotBlock({ raw }) {
-  const clipId = `plot-clip-${useId().replace(/:/g, "")}`;
+  const uid = useId().replace(/:/g, "");
+  const clipId = `plot-clip-${uid}`;
+  const insetClipId = `plot-inset-${uid}`;
   const [hoverInfo, setHoverInfo] = useState(null);
+  const [zoomed, setZoomed] = useState(false);
 
   const parsed = useMemo(() => {
     try {
@@ -266,6 +273,14 @@ export default function PlotBlock({ raw }) {
     return (
       <div className="my-6 rounded-xl border border-red-500/40 bg-red-500/10 p-4 font-mono-tech text-xs text-red-400">
         Plot JSON error: {parsed.error}
+      </div>
+    );
+  }
+
+  if (parsed.spec?.__missing) {
+    return (
+      <div className="my-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 font-mono-tech text-xs text-amber-400">
+        Plot file not found: content/plots/{parsed.spec.__missing}
       </div>
     );
   }
@@ -372,12 +387,53 @@ export default function PlotBlock({ raw }) {
     );
   }
 
-  const { spec, series, minX, maxX, minY, maxY, type } = computed;
+  const { spec, series, type } = computed;
+  const zoomSpec =
+    spec.zoom &&
+    Array.isArray(spec.zoom.xDomain) &&
+    Array.isArray(spec.zoom.yDomain)
+      ? spec.zoom
+      : null;
+
+  const minX = zoomed && zoomSpec ? Number(zoomSpec.xDomain[0]) : computed.minX;
+  const maxX = zoomed && zoomSpec ? Number(zoomSpec.xDomain[1]) : computed.maxX;
+  const minY = zoomed && zoomSpec ? Number(zoomSpec.yDomain[0]) : computed.minY;
+  const maxY = zoomed && zoomSpec ? Number(zoomSpec.yDomain[1]) : computed.maxY;
+
+  const vlines = Array.isArray(spec.vlines) ? spec.vlines : [];
   const sx = (x) => pad.left + ((x - minX) / (maxX - minX)) * plotW;
   const sy = (y) => pad.top + (1 - (y - minY) / (maxY - minY)) * plotH;
 
-  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minX + (maxX - minX) * t);
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minY + (maxY - minY) * t);
+  const xSpan = maxX - minX;
+  const ySpan = maxY - minY;
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minX + xSpan * t);
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minY + ySpan * t);
+
+  // Inset geometry (configurable corner via zoom.insetPosition)
+  const showInset = Boolean(zoomSpec && zoomSpec.inset && !zoomed);
+  const insetW = 302;
+  const insetH = 134;
+  const insetPos = zoomSpec?.insetPosition || "top-right";
+  const insetX = insetPos.includes("left")
+    ? pad.left + 12
+    : W - pad.right - insetW - 12;
+  const insetY = insetPos.includes("bottom")
+    ? H - pad.bottom - insetH - 12
+    : pad.top + 8;
+  const insetBox = { x: insetX, y: insetY, w: insetW, h: insetH };
+  const insetPad = { top: 20, right: 12, bottom: 20, left: 42 };
+  const insetPlotW = insetBox.w - insetPad.left - insetPad.right;
+  const insetPlotH = insetBox.h - insetPad.top - insetPad.bottom;
+  const zMinX = zoomSpec ? Number(zoomSpec.xDomain[0]) : 0;
+  const zMaxX = zoomSpec ? Number(zoomSpec.xDomain[1]) : 1;
+  const zMinY = zoomSpec ? Number(zoomSpec.yDomain[0]) : 0;
+  const zMaxY = zoomSpec ? Number(zoomSpec.yDomain[1]) : 1;
+  const isx = (x) =>
+    insetBox.x + insetPad.left + ((x - zMinX) / (zMaxX - zMinX)) * insetPlotW;
+  const isy = (y) =>
+    insetBox.y +
+    insetPad.top +
+    (1 - (y - zMinY) / (zMaxY - zMinY)) * insetPlotH;
 
   return (
     <figure className="surface-card my-6 p-5">
@@ -400,6 +456,19 @@ export default function PlotBlock({ raw }) {
               {s.label}
             </span>
           ))}
+          {zoomSpec && (
+            <button
+              type="button"
+              onClick={() => setZoomed((z) => !z)}
+              className={`rounded-md border px-2 py-0.5 font-mono-tech text-[0.68rem] transition-colors ${
+                zoomed
+                  ? "border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]"
+                  : "border-[var(--border)] text-[var(--fg-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+              }`}
+            >
+              {zoomed ? "Reset zoom" : zoomSpec.label || "Zoom in"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -414,6 +483,16 @@ export default function PlotBlock({ raw }) {
           <clipPath id={clipId}>
             <rect x={pad.left} y={pad.top} width={plotW} height={plotH} />
           </clipPath>
+          {showInset && (
+            <clipPath id={insetClipId}>
+              <rect
+                x={insetBox.x + insetPad.left}
+                y={insetBox.y + insetPad.top}
+                width={insetPlotW}
+                height={insetPlotH}
+              />
+            </clipPath>
+          )}
         </defs>
         {/* Grid lines & Y ticks */}
         {yTicks.map((val, idx) => {
@@ -436,7 +515,7 @@ export default function PlotBlock({ raw }) {
                 fontSize="10"
                 fill="var(--muted)"
               >
-                {formatTick(val)}
+                {formatTick(val, ySpan)}
               </text>
             </g>
           );
@@ -463,7 +542,7 @@ export default function PlotBlock({ raw }) {
                 fontSize="10"
                 fill="var(--muted)"
               >
-                {formatTick(val)}
+                {formatTick(val, xSpan)}
               </text>
             </g>
           );
@@ -491,13 +570,47 @@ export default function PlotBlock({ raw }) {
           />
         )}
 
-        {/* Series clipped cleanly to plot bounds */}
-        <g clipPath={`url(#${clipId})`}>
-          {series.map((s) => {
-            if (type === "scatter") {
-              return (
-                <g key={s.label}>
-                  {s.points.map((pt, i) => (
+        {/* Optional vertical callout lines (e.g. effective top-k / threshold markers) */}
+        {vlines.map((vl, idx) => {
+          const vx = sx(Number(vl.x));
+          const color = vl.color || "var(--teal)";
+          const alignRight = vx > pad.left + plotW * 0.65;
+          return (
+            <g key={`vl-${idx}`}>
+              <line
+                x1={vx}
+                x2={vx}
+                y1={pad.top}
+                y2={H - pad.bottom}
+                stroke={color}
+                strokeWidth="1.25"
+                strokeDasharray="4 3"
+                opacity="0.85"
+              />
+              {vl.label && (
+                <text
+                  x={alignRight ? vx - 6 : vx + 6}
+                  y={pad.top + 12 + idx * 14}
+                  textAnchor={alignRight ? "end" : "start"}
+                  className="font-mono-tech"
+                  fontSize="9.5"
+                  fill={color}
+                >
+                  {vl.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Lines clipped strictly to plot bounds; data-point markers kept full circles */}
+        {series.map((s) => {
+          if (type === "scatter") {
+            return (
+              <g key={s.label}>
+                {s.points
+                  .filter((pt) => pt.y >= minY && pt.y <= maxY && pt.x >= minX && pt.x <= maxX)
+                  .map((pt, i) => (
                     <circle
                       key={i}
                       cx={sx(pt.x)}
@@ -514,34 +627,37 @@ export default function PlotBlock({ raw }) {
                       }
                     />
                   ))}
-                </g>
-              );
-            }
+              </g>
+            );
+          }
 
-            const pathD = s.points
-              .map(
-                (pt, i) =>
-                  `${i === 0 ? "M" : "L"}${sx(pt.x).toFixed(2)},${sy(pt.y).toFixed(2)}`
-              )
-              .join(" ");
+          const pathD = s.points
+            .map(
+              (pt, i) =>
+                `${i === 0 ? "M" : "L"}${sx(pt.x).toFixed(2)},${sy(pt.y).toFixed(2)}`
+            )
+            .join(" ");
 
-            return (
-              <g key={s.label}>
-                <path
-                  d={pathD}
-                  fill="none"
-                  stroke={s.color}
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                {s.points.length <= 24 &&
-                  s.points.map((pt, i) => (
+          return (
+            <g key={s.label}>
+              <path
+                d={pathD}
+                fill="none"
+                stroke={s.color}
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                clipPath={`url(#${clipId})`}
+              />
+              {s.points.length <= 24 &&
+                s.points
+                  .filter((pt) => pt.y >= minY && pt.y <= maxY && pt.x >= minX && pt.x <= maxX)
+                  .map((pt, i) => (
                     <circle
                       key={i}
                       cx={sx(pt.x)}
                       cy={sy(pt.y)}
-                      r="3.5"
+                      r="3.8"
                       fill={s.color}
                       onMouseEnter={() =>
                         setHoverInfo({
@@ -552,10 +668,147 @@ export default function PlotBlock({ raw }) {
                       }
                     />
                   ))}
+            </g>
+          );
+        })}
+
+        {/* Optional zoomed inset box (click to expand full chart) */}
+        {showInset && (() => {
+          const rx1 = Math.max(pad.left, sx(zMinX));
+          const rx2 = Math.min(W - pad.right, sx(zMaxX));
+          const ry1 = Math.max(pad.top, sy(zMaxY));
+          const ry2 = Math.min(H - pad.bottom, sy(zMinY));
+          const insetYTicks = [zMinY, (zMinY + zMaxY) / 2, zMaxY];
+          const insetXTicks = [zMinX, (zMinX + zMaxX) / 2, zMaxX];
+
+          return (
+            <g>
+              {/* Dashed region highlight on main plot */}
+              <rect
+                x={rx1}
+                y={ry1}
+                width={Math.max(0, rx2 - rx1)}
+                height={Math.max(0, ry2 - ry1)}
+                fill="var(--accent-soft)"
+                fillOpacity="0.35"
+                stroke="var(--accent)"
+                strokeWidth="1"
+                strokeDasharray="3 2"
+                className="cursor-pointer"
+                onClick={() => setZoomed(true)}
+              />
+              {/* Subtle connector line from zoomed region to inset */}
+              <line
+                x1={rx1}
+                y1={ry1}
+                x2={insetBox.x + 12}
+                y2={insetBox.y + insetBox.h}
+                stroke="var(--border-strong)"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+              />
+              <line
+                x1={rx2}
+                y1={ry1}
+                x2={insetBox.x + insetBox.w - 8}
+                y2={insetBox.y + insetBox.h}
+                stroke="var(--border-strong)"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+              />
+
+              {/* Inset card */}
+              <g
+                className="cursor-pointer"
+                onClick={() => setZoomed(true)}
+              >
+                <rect
+                  x={insetBox.x}
+                  y={insetBox.y}
+                  width={insetBox.w}
+                  height={insetBox.h}
+                  rx="7"
+                  fill="var(--bg-elevated)"
+                  stroke="var(--border-strong)"
+                  strokeWidth="1"
+                />
+                <text
+                  x={insetBox.x + insetPad.left}
+                  y={insetBox.y + 13}
+                  className="font-mono-tech"
+                  fontSize="8.5"
+                  fill="var(--muted)"
+                >
+                  {zoomSpec.label || "Zoom"} (click to expand)
+                </text>
+
+                {insetYTicks.map((val, idx) => {
+                  const y = isy(val);
+                  return (
+                    <g key={`iy-${idx}`}>
+                      <line
+                        x1={insetBox.x + insetPad.left}
+                        x2={insetBox.x + insetBox.w - insetPad.right}
+                        y1={y}
+                        y2={y}
+                        stroke="var(--border)"
+                        strokeDasharray="2 3"
+                      />
+                      <text
+                        x={insetBox.x + insetPad.left - 5}
+                        y={y + 3}
+                        textAnchor="end"
+                        className="font-mono-tech"
+                        fontSize="8.5"
+                        fill="var(--muted)"
+                      >
+                        {formatTick(val, zMaxY - zMinY)}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {insetXTicks.map((val, idx) => {
+                  const x = isx(val);
+                  return (
+                    <text
+                      key={`ix-${idx}`}
+                      x={x}
+                      y={insetBox.y + insetBox.h - 6}
+                      textAnchor="middle"
+                      className="font-mono-tech"
+                      fontSize="8.5"
+                      fill="var(--muted)"
+                    >
+                      {formatTick(val, zMaxX - zMinX)}
+                    </text>
+                  );
+                })}
+
+                {series.map((s) => {
+                  const d = s.points
+                    .map(
+                      (pt, i) =>
+                        `${i === 0 ? "M" : "L"}${isx(pt.x).toFixed(2)},${isy(pt.y).toFixed(2)}`
+                    )
+                    .join(" ");
+                  return (
+                    <path
+                      key={`inset-${s.label}`}
+                      d={d}
+                      fill="none"
+                      stroke={s.color}
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      clipPath={`url(#${insetClipId})`}
+                    />
+                  );
+                })}
               </g>
-            );
-          })}
-        </g>
+            </g>
+          );
+        })()}
 
         {/* Axis labels */}
         {spec.xLabel && (

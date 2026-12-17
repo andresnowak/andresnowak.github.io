@@ -22,9 +22,16 @@ Workflow for collaborating with Andres on technical blog posts (Software Enginee
    terminal-browser open http://localhost:3000/studio --split right
    ```
    To open a specific post directly, use `http://localhost:3000/studio?slug=<slug>`.
-3. Studio polls `content/blog/<slug>.md` every 3 seconds. Any file edit made here syncs automatically into Andres's live preview when he has no unsaved edits (otherwise Studio offers a one-click reload).
+3. Studio polls `content/blog/<slug>.md` every 3 seconds and writes live cursor/selection presence to `.studio-state.json` (gitignored, local-only) with auto-save enabled by default. Any edit made to `content/blog/<slug>.md` syncs straight into Andres's live preview.
 
-## 2. Post Structure & Frontmatter
+## 2. Live Co-Editing Awareness (`.studio-state.json`)
+
+Whenever Andres says things like "edit this part", "check what I'm writing", "rewrite what I selected", or "here":
+
+1. Read `.studio-state.json` first — it contains `slug`, `file`, `line`, `column`, `section`, `selectedText`, `selectionRange`, `contextLines` (with `>` marking his exact cursor line), and `dirty`.
+2. Re-read `content/blog/<slug>.md` immediately before editing so you never clobber recent edits. If `dirty` is `true` and `updatedAt` is very recent, give auto-save a moment (1.2s) or ask before overwriting.
+
+## 3. Post Structure & Frontmatter
 
 Every post lives in `content/blog/<slug>.md` with a lowercase hyphenated slug and YAML frontmatter:
 

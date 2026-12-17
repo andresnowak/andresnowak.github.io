@@ -334,3 +334,9 @@ body {
   font-size: 1.02em;
   color: var(--fg);
 }
+
+.studio-active-block {
+  box-shadow: -12px 0 0 -9px var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  border-radius: 4px;
+}

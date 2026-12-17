@@ -1,0 +1,23 @@
+{
+  "title": "Analytical Optimal Zero-Expert Token Fraction vs. tau",
+  "domain": [
+    0.1,
+    1.0
+  ],
+  "yDomain": [
+    0,
+    0.75
+  ],
+  "xLabel": "Zero-expert weight tau (lower = more tokens skipped)",
+  "yLabel": "Expected zero-token fraction",
+  "series": [
+    {
+      "label": "32 FFN + 6 Zero (3B setup)",
+      "fn": "6 / (32 * x + 6)"
+    },
+    {
+      "label": "64 FFN + 8 Zero (7B setup)",
+      "fn": "8 / (64 * x + 8)"
+    }
+  ]
+}
