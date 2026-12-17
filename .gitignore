@@ -1,8 +1,8 @@
 .DS_Store
 node_modules
+/.next
+/out
 /build
-/.svelte-kit
-/package
 .env
 .env.*
 !.env.example

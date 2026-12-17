@@ -1,0 +1,315 @@
+@import "tailwindcss";
+@import "@fontsource-variable/jetbrains-mono";
+@import "katex/dist/katex.min.css";
+
+/* ==========================================================================
+   REX THEME — Native macOS Smoked-Graphite Multiplexer (JetBrains Mono)
+   ========================================================================== */
+:root,
+[data-theme="dark"] {
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo,
+    monospace;
+
+  --radius-nav: 14px;
+  --radius-card: 14px;
+  --radius-hero: 16px;
+  --radius-btn: 9px;
+  --radius-pill: 7px;
+
+  --bg: #0b0c0e;
+  --bg-elevated: #141519;
+  --bg-elevated-hover: #1b1d23;
+  --bg-nav: rgba(20, 21, 25, 0.86);
+  --fg: #f4f5f7;
+  --fg-secondary: #c2c6d0;
+  --muted: #848996;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --accent: #669df6;
+  --accent-fg: #0b0c0e;
+  --accent-soft: rgba(102, 157, 246, 0.14);
+  --teal: #e67e51;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 24px 54px -26px rgba(0, 0, 0, 0.9);
+  --ambient-bg: radial-gradient(
+    720px 320px at 50% -18%,
+    rgba(255, 255, 255, 0.04),
+    transparent 70%
+  );
+}
+
+[data-theme="light"] {
+  --bg: #eceef2;
+  --bg-elevated: #ffffff;
+  --bg-elevated-hover: #f7f8fa;
+  --bg-nav: rgba(255, 255, 255, 0.86);
+  --fg: #14161a;
+  --fg-secondary: #3c414d;
+  --muted: #656c7a;
+  --border: rgba(20, 22, 26, 0.1);
+  --border-strong: rgba(20, 22, 26, 0.24);
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --teal: #d95d2b;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 16px 36px -22px rgba(20, 22, 26, 0.16);
+  --ambient-bg: none;
+}
+
+/* ==========================================================================
+   BASE ELEMENTS (Compact vertical rhythm)
+   ========================================================================== */
+html {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  line-height: 1.62;
+  position: relative;
+  overflow-x: hidden;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.font-display {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+}
+
+.theme-icon-sun {
+  display: block;
+}
+
+.theme-icon-moon {
+  display: none;
+}
+
+[data-theme="light"] .theme-icon-sun {
+  display: none;
+}
+
+[data-theme="light"] .theme-icon-moon {
+  display: block;
+}
+
+.ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ambient-bg);
+}
+
+.nav-shell {
+  border-radius: var(--radius-nav);
+  background-color: var(--bg-nav);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+.surface-card {
+  border-radius: var(--radius-card);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms ease, background-color 180ms ease,
+    transform 180ms ease;
+}
+
+.surface-hero {
+  border-radius: var(--radius-hero);
+}
+
+.surface-card-interactive:hover {
+  background-color: var(--bg-elevated-hover);
+  border-color: var(--border-strong);
+}
+
+.btn-primary {
+  border-radius: var(--radius-btn);
+  background-color: var(--fg);
+  color: var(--bg);
+  transition: opacity 160ms ease;
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+}
+
+.btn-secondary {
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border-strong);
+  background-color: color-mix(in srgb, var(--bg) 65%, transparent);
+  color: var(--fg);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.btn-secondary:hover {
+  background-color: var(--bg-elevated-hover);
+}
+
+.tag-pill {
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+/* ==========================================================================
+   BLOG PROSE + KATEX MATH + TABLES
+   ========================================================================== */
+.prose-content {
+  color: var(--fg-secondary);
+  font-size: 0.92rem;
+  line-height: 1.72;
+}
+
+.prose-content > * + * {
+  margin-top: 1rem;
+}
+
+.prose-content h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+  color: var(--fg);
+}
+
+.prose-content h3 {
+  font-size: 1.04rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-top: 1.5rem;
+  color: var(--fg);
+}
+
+.prose-content strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.prose-content a {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 4px;
+  transition: color 150ms ease;
+}
+
+.prose-content a:hover {
+  color: var(--accent);
+}
+
+.prose-content blockquote {
+  border-left: 2px solid var(--accent);
+  background: var(--accent-soft);
+  padding: 0.75rem 1rem;
+  border-radius: 0 var(--radius-btn) var(--radius-btn) 0;
+  color: var(--fg);
+  font-style: italic;
+}
+
+.prose-content ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+}
+
+.prose-content ol {
+  list-style-type: decimal;
+  padding-left: 1.35rem;
+}
+
+.prose-content li + li {
+  margin-top: 0.35rem;
+}
+
+.prose-content code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+}
+
+.prose-content pre {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  padding: 0.95rem 1.15rem;
+  overflow-x: auto;
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.prose-content pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+}
+
+.prose-content hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.75rem 0;
+}
+
+.prose-content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  margin: 1.25rem 0;
+}
+
+.prose-content th,
+.prose-content td {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.prose-content th {
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.math-display {
+  margin: 1.25rem 0;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  text-align: center;
+  border-radius: var(--radius-btn);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.math-display .katex {
+  font-size: 1.08em;
+  color: var(--fg);
+}
+
+.math-inline .katex {
+  font-size: 1.02em;
+  color: var(--fg);
+}

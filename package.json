@@ -1,0 +1,28 @@
+{
+  "name": "andresnowak.github.io",
+  "version": "0.2.0",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev": "next dev",
+    "dev_local": "next dev -H localhost",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "latest",
+    "katex": "^0.19.1",
+    "marked": "^18.4.2",
+    "mermaid": "13.0.0-beta.7",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "tailwindcss": "^4.3.5"
+  }
+}
