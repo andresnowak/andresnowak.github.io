@@ -172,13 +172,34 @@ export default function RexAbout({ latestPost }) {
                 Hi, I&apos;m Andres Nowak.
               </h1>
               <p className="max-w-2xl text-[0.98rem] leading-[1.8] text-[var(--fg-secondary)]">
-                I work across{" "}
+                I work in{" "}
+                <span className="font-medium text-[var(--fg)]">AI</span>{" "}
+                (mostly LLM pretraining),{" "}
                 <span className="font-medium text-[var(--fg)]">
-                  software engineering, AI, and systems
-                </span>{" "}
-                — building clean, dependable tools from first principles and
-                writing down technical notes with math, code, and interactive
-                graphs.
+                  software engineering
+                </span>
+                , and{" "}
+                <span className="font-medium text-[var(--fg)]">systems</span>{" "}
+                for LLM pretraining, post-training, and inference. Currently,
+                I&apos;m doing this work at{" "}
+                <a
+                  href="https://www.swiss-ai.org/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-[var(--fg)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
+                >
+                  SwissAI
+                </a>{" "}
+                and{" "}
+                <a
+                  href="https://www.cscs.ch/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-[var(--fg)] underline decoration-[var(--border-strong)] underline-offset-4 transition-colors hover:text-[var(--accent)] hover:decoration-[var(--accent)]"
+                >
+                  CSCS
+                </a>
+                .
               </p>
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2">

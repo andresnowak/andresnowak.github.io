@@ -10,7 +10,7 @@ export default function InteractiveTerminal({ latestPost, bare = false }) {
   const [history, setHistory] = useState([
     {
       cmd: "whoami",
-      out: "andresnowak — software engineering · AI · systems",
+      out: "andresnowak: AI (LLM pretraining), software engineering, and systems",
     },
   ]);
 
@@ -28,7 +28,7 @@ export default function InteractiveTerminal({ latestPost, bare = false }) {
     if (lower === "help") {
       out = "commands: help, whoami, pwd, focus, ls, blog, github, theme, date, clear";
     } else if (lower === "whoami") {
-      out = "Andres Nowak (@andresnowak) — building clean systems & exploring AI.";
+      out = "Andres Nowak (@andresnowak): AI (LLM pretraining), software engineering, and LLM systems.";
     } else if (lower === "pwd") {
       out = "/home/andresnowak/andresnowak.github.io";
     } else if (lower === "date") {
