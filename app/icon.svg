@@ -1,0 +1,15 @@
+<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .bg { fill: #111317; stroke: rgba(255, 255, 255, 0.18); }
+    .caret { stroke: #669DF6; }
+    .txt { fill: #F4F5F7; }
+    @media (prefers-color-scheme: light) {
+      .bg { fill: #FFFFFF; stroke: rgba(20, 22, 26, 0.18); }
+      .caret { stroke: #2563EB; }
+      .txt { fill: #14161A; }
+    }
+  </style>
+  <rect class="bg" x="2" y="2" width="60" height="60" rx="15" stroke-width="2" />
+  <path class="caret" d="M12 22 L23 32 L12 42" fill="none" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+  <text class="txt" x="27" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-weight="700" font-size="25" letter-spacing="-1.5">nk</text>
+</svg>
