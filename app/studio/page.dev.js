@@ -1,9 +1,9 @@
 import StudioEditor from "@/components/StudioEditor";
 import {
   getAllPlots,
-  getAllPlotsMap,
   getAllPosts,
   getPostBySlug,
+  plotsToMap,
 } from "@/lib/posts";
 
 export const metadata = {
@@ -15,7 +15,7 @@ export default async function StudioPage({ searchParams }) {
   const params = await searchParams;
   const posts = getAllPosts();
   const plots = getAllPlots();
-  const plotsMap = getAllPlotsMap();
+  const plotsMap = plotsToMap(plots);
   const requestedSlug = params?.slug;
   const initialPost =
     (requestedSlug && getPostBySlug(requestedSlug)) ||

@@ -1,5 +1,4 @@
 import "./globals.css";
-import MainShell from "@/components/MainShell";
 import Navbar from "@/components/Navbar";
 
 export const metadata = {
@@ -37,9 +36,11 @@ export default function RootLayout({ children }) {
 
         <Navbar />
 
-        <MainShell>{children}</MainShell>
+        <main className="relative z-10 mx-auto w-full max-w-[var(--shell-max)] flex-1 px-4 py-4 sm:px-6 sm:py-5">
+          {children}
+        </main>
 
-        <footer className="relative z-10 mx-auto w-full max-w-[1100px] px-4 pb-8 pt-2 sm:px-6">
+        <footer className="relative z-10 mx-auto w-full max-w-[var(--shell-max)] px-4 pb-8 pt-2 sm:px-6">
           <div className="flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
             <span>Andres Nowak</span>
             <a

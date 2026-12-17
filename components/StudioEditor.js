@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
-import PlotBlock, { PLOT_ANIMATIONS } from "@/components/PlotBlock";
+import PlotBlock, {
+  PLOT_ANIMATIONS,
+  parseAnimationSpec,
+} from "@/components/PlotBlock";
 import {
   estimateReadingTime,
   formatDate,
-  parseMarkdownToBlocks,
+  parseMarkdownWithHeadings,
+  sanitizeSlug,
 } from "@/lib/markdown";
 
 const SNIPPETS = {
@@ -50,13 +54,8 @@ const DEFAULT_NEW_PLOT = JSON.stringify(
   2
 );
 
-function slugify(str) {
-  return String(str || "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
+const INPUT_CLASS =
+  "w-full rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-1.5 text-[var(--fg)] outline-none focus:border-[var(--accent)]";
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -66,20 +65,22 @@ function getTextareaCaretTop(textarea, pos) {
   if (!textarea || typeof window === "undefined") return null;
   const style = window.getComputedStyle(textarea);
   const mirror = document.createElement("div");
-  mirror.style.position = "absolute";
-  mirror.style.visibility = "hidden";
-  mirror.style.pointerEvents = "none";
-  mirror.style.top = "0";
-  mirror.style.left = "-9999px";
-  mirror.style.width = `${textarea.clientWidth}px`;
-  mirror.style.font = style.font;
-  mirror.style.letterSpacing = style.letterSpacing;
-  mirror.style.lineHeight = style.lineHeight;
-  mirror.style.padding = style.padding;
-  mirror.style.boxSizing = style.boxSizing;
-  mirror.style.whiteSpace = "pre-wrap";
-  mirror.style.wordWrap = "break-word";
-  mirror.style.overflowWrap = "break-word";
+  Object.assign(mirror.style, {
+    position: "absolute",
+    visibility: "hidden",
+    pointerEvents: "none",
+    top: "0",
+    left: "-9999px",
+    width: `${textarea.clientWidth}px`,
+    font: style.font,
+    letterSpacing: style.letterSpacing,
+    lineHeight: style.lineHeight,
+    padding: style.padding,
+    boxSizing: style.boxSizing,
+    whiteSpace: "pre-wrap",
+    wordWrap: "break-word",
+    overflowWrap: "break-word",
+  });
   mirror.textContent = textarea.value.slice(0, pos);
   const marker = document.createElement("span");
   marker.textContent = "\u200b";
@@ -118,17 +119,42 @@ function computeCursorMeta(text, selStart, selEnd) {
     contextLines.push(`${i + 1}${marker} ${allLines[i]}`);
   }
 
-  const selectedText = text.slice(safeStart, safeEnd);
-
   return {
     line,
     column,
     section,
-    selectedText,
+    selectedText: text.slice(safeStart, safeEnd),
     selectionRange:
       safeEnd > safeStart ? { startLine: line, endLine } : null,
     contextLines,
   };
+}
+
+function Field({ label, className = "", blockLabel = false, children }) {
+  return (
+    <label className={`space-y-1 ${className}`}>
+      <span
+        className={`${blockLabel ? "block " : ""}text-[0.7rem] uppercase tracking-wider text-[var(--muted)]`}
+      >
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+function EditorPane({ title, headerRight, className = "", children }) {
+  return (
+    <div
+      className={`surface-card flex flex-col overflow-hidden ${className}`}
+    >
+      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2 text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+        <span>{title}</span>
+        {headerRight}
+      </div>
+      {children}
+    </div>
+  );
 }
 
 export default function StudioEditor({
@@ -137,29 +163,29 @@ export default function StudioEditor({
   initialPlots,
   initialPlotsMap,
 }) {
-  // Editor mode: "post" | "plot"
   const [editorKind, setEditorKind] = useState("post");
-
-  // Posts state
   const [posts, setPosts] = useState(initialPosts || []);
-  const [activeSlug, setActiveSlug] = useState(initialPost?.slug || "");
-  const [title, setTitle] = useState(initialPost?.title || "");
-  const [slug, setSlug] = useState(initialPost?.slug || "");
-  const [date, setDate] = useState(initialPost?.date || todayStr());
-  const [summary, setSummary] = useState(initialPost?.summary || "");
-  const [content, setContent] = useState(initialPost?.content || "");
-  const [lastSavedAt, setLastSavedAt] = useState(initialPost?.updatedAt || 0);
-
-  // Plots state
   const [plots, setPlots] = useState(initialPlots || []);
   const [plotsMap, setPlotsMap] = useState(initialPlotsMap || {});
-  const [activePlotName, setActivePlotName] = useState("");
-  const [plotNameInput, setPlotNameInput] = useState("");
-  const [plotRaw, setPlotRaw] = useState("");
-  const [plotSavedAt, setPlotSavedAt] = useState(0);
+
+  const [post, setPost] = useState(() => ({
+    activeSlug: initialPost?.slug || "",
+    title: initialPost?.title || "",
+    slug: initialPost?.slug || "",
+    date: initialPost?.date || todayStr(),
+    summary: initialPost?.summary || "",
+    content: initialPost?.content || "",
+    savedAt: initialPost?.updatedAt || 0,
+  }));
+
+  const [plot, setPlot] = useState({
+    activeName: "",
+    nameInput: "",
+    raw: "",
+    savedAt: 0,
+  });
   const [plotReplayKey, setPlotReplayKey] = useState(0);
 
-  // Shared UI state
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [autoSave, setAutoSave] = useState(true);
@@ -180,29 +206,27 @@ export default function StudioEditor({
   const loadSeqRef = useRef(0);
 
   const previewBlocks = useMemo(
-    () => parseMarkdownToBlocks(content, plotsMap),
-    [content, plotsMap]
+    () => parseMarkdownWithHeadings(post.content, plotsMap).blocks,
+    [post.content, plotsMap]
+  );
+
+  const readingTime = useMemo(
+    () => estimateReadingTime(post.content),
+    [post.content]
   );
 
   const plotAnimConfig = useMemo(() => {
     try {
-      const parsed = JSON.parse(plotRaw || "{}");
-      const a = parsed?.animation;
-      if (!a || a === "none") return { type: "none", duration: 900 };
-      if (typeof a === "string") return { type: a, duration: 900 };
-      return {
-        type: a.type || "none",
-        duration: Number(a.duration) || 900,
-      };
+      return parseAnimationSpec(JSON.parse(plot.raw || "{}")?.animation);
     } catch {
       return { type: "none", duration: 900 };
     }
-  }, [plotRaw]);
+  }, [plot.raw]);
 
   const updatePlotAnimation = useCallback(
     (nextType, nextDuration = plotAnimConfig.duration) => {
       try {
-        const parsed = JSON.parse(plotRaw || "{}");
+        const parsed = JSON.parse(plot.raw || "{}");
         if (!nextType || nextType === "none") {
           delete parsed.animation;
         } else {
@@ -211,14 +235,16 @@ export default function StudioEditor({
             duration: Number(nextDuration) || 900,
           };
         }
-        const formatted = JSON.stringify(parsed, null, 2);
-        setPlotRaw(formatted);
+        setPlot((prev) => ({
+          ...prev,
+          raw: JSON.stringify(parsed, null, 2),
+        }));
         setDirty(true);
       } catch {
         setStatus("Fix invalid JSON before changing animation");
       }
     },
-    [plotAnimConfig.duration, plotRaw]
+    [plot.raw, plotAnimConfig.duration]
   );
 
   const scrollPreviewToLine = useCallback(
@@ -255,13 +281,8 @@ export default function StudioEditor({
         }
       }
 
-      // Highlight the active block in the preview so your eye locks on immediately
       for (const a of anchors) {
-        if (a.el === prev.el) {
-          a.el.classList.add("studio-active-block");
-        } else {
-          a.el.classList.remove("studio-active-block");
-        }
+        a.el.classList.toggle("studio-active-block", a.el === prev.el);
       }
 
       let targetTop = prev.top;
@@ -292,12 +313,12 @@ export default function StudioEditor({
       if (!el) return;
       const maxScroll = el.scrollHeight - el.clientHeight;
       if (maxScroll <= 0) return;
-      const totalLines = Math.max(1, content.split("\n").length);
+      const totalLines = Math.max(1, post.content.split("\n").length);
       const frac = Math.max(0, Math.min(1, el.scrollTop / maxScroll));
       const approxLine = Math.max(1, Math.round(1 + frac * (totalLines - 1)));
       scrollPreviewToLine(approxLine, 36);
     });
-  }, [content, editorKind, scrollPreviewToLine, syncScroll, viewMode]);
+  }, [editorKind, post.content, scrollPreviewToLine, syncScroll, viewMode]);
 
   const pushPresence = useCallback(
     (meta, fieldName, isDirty) => {
@@ -308,9 +329,9 @@ export default function StudioEditor({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             kind: editorKind,
-            slug: slug || activeSlug,
-            plotName: plotNameInput || activePlotName,
-            title: editorKind === "plot" ? plotNameInput : title,
+            slug: post.slug || post.activeSlug,
+            plotName: plot.nameInput || plot.activeName,
+            title: editorKind === "plot" ? plot.nameInput : post.title,
             field: fieldName,
             line: meta.line,
             column: meta.column,
@@ -325,19 +346,19 @@ export default function StudioEditor({
       }, 280);
     },
     [
-      activePlotName,
-      activeSlug,
       autoSave,
       editorKind,
-      plotNameInput,
-      slug,
-      title,
+      plot.activeName,
+      plot.nameInput,
+      post.activeSlug,
+      post.slug,
+      post.title,
     ]
   );
 
   const syncCursor = useCallback(
     (
-      nextText = editorKind === "plot" ? plotRaw : content,
+      nextText = editorKind === "plot" ? plot.raw : post.content,
       fieldName = "content",
       isDirty = dirty
     ) => {
@@ -360,198 +381,172 @@ export default function StudioEditor({
       }
     },
     [
-      content,
       dirty,
       editorKind,
-      plotRaw,
+      plot.raw,
+      post.content,
       pushPresence,
       scrollPreviewToLine,
       viewMode,
     ]
   );
 
-  const loadPost = useCallback(async (targetSlug, quiet = false) => {
+  const loadItem = useCallback(async (kind, target, quiet = false) => {
     if (autoSaveTimerRef.current) {
       clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = null;
     }
     const seq = ++loadSeqRef.current;
+    const isPlot = kind === "plot";
+    const param = isPlot ? "plot" : "slug";
     try {
       const res = await fetch(
-        `/api/studio/?slug=${encodeURIComponent(targetSlug)}`
+        `/api/studio/?${param}=${encodeURIComponent(target)}`
       );
       if (!res.ok || seq !== loadSeqRef.current) return;
       const data = await res.json();
-      if (!data.post || seq !== loadSeqRef.current) return;
-      setEditorKind("post");
-      setActiveSlug(data.post.slug);
-      setTitle(data.post.title);
-      setSlug(data.post.slug);
-      setDate(data.post.date || todayStr());
-      setSummary(data.post.summary || "");
-      setContent(data.post.content || "");
-      setLastSavedAt(data.post.updatedAt || Date.now());
+      const item = isPlot ? data.plot : data.post;
+      if (!item || seq !== loadSeqRef.current) return;
+
+      setEditorKind(kind);
+      if (isPlot) {
+        setPlot({
+          activeName: item.name,
+          nameInput: item.name,
+          raw: item.raw || "",
+          savedAt: item.updatedAt || Date.now(),
+        });
+      } else {
+        setPost({
+          activeSlug: item.slug,
+          title: item.title,
+          slug: item.slug,
+          date: item.date || todayStr(),
+          summary: item.summary || "",
+          content: item.content || "",
+          savedAt: item.updatedAt || Date.now(),
+        });
+      }
       if (data.plotsMap) setPlotsMap(data.plotsMap);
       setDirty(false);
       setDiskChanged(false);
-      setCursorInfo(computeCursorMeta(data.post.content || "", 0, 0));
+      setCursorInfo(
+        computeCursorMeta((isPlot ? item.raw : item.content) || "", 0, 0)
+      );
       setStatus(
         quiet
-          ? "Synced external edit from disk"
-          : `Loaded ${data.post.slug}.md`
+          ? isPlot
+            ? "Synced plot from disk"
+            : "Synced external edit from disk"
+          : isPlot
+            ? `Loaded content/plots/${item.name}`
+            : `Loaded ${item.slug}.md`
       );
     } catch {
-      setStatus("Could not load post");
-    }
-  }, []);
-
-  const loadPlot = useCallback(async (targetName, quiet = false) => {
-    if (autoSaveTimerRef.current) {
-      clearTimeout(autoSaveTimerRef.current);
-      autoSaveTimerRef.current = null;
-    }
-    const seq = ++loadSeqRef.current;
-    try {
-      const res = await fetch(
-        `/api/studio/?plot=${encodeURIComponent(targetName)}`
-      );
-      if (!res.ok || seq !== loadSeqRef.current) return;
-      const data = await res.json();
-      if (!data.plot || seq !== loadSeqRef.current) return;
-      setEditorKind("plot");
-      setActivePlotName(data.plot.name);
-      setPlotNameInput(data.plot.name);
-      setPlotRaw(data.plot.raw || "");
-      setPlotSavedAt(data.plot.updatedAt || Date.now());
-      if (data.plotsMap) setPlotsMap(data.plotsMap);
-      setDirty(false);
-      setDiskChanged(false);
-      setCursorInfo(computeCursorMeta(data.plot.raw || "", 0, 0));
-      setStatus(
-        quiet ? "Synced plot from disk" : `Loaded content/plots/${data.plot.name}`
-      );
-    } catch {
-      setStatus("Could not load plot");
+      setStatus(`Could not load ${kind}`);
     }
   }, []);
 
   const handleSave = useCallback(
     async (isAuto = false) => {
       const seq = loadSeqRef.current;
-      if (editorKind === "plot") {
-        if (!plotNameInput.trim()) {
+      const isPlot = editorKind === "plot";
+      let payload;
+
+      if (isPlot) {
+        if (!plot.nameInput.trim()) {
           if (!isAuto) setStatus("Enter a plot filename before saving.");
           return;
         }
-        setSaving(true);
-        if (!isAuto) setStatus("Saving plot...");
-        try {
-          const res = await fetch("/api/studio/", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              kind: "plot",
-              previousName: activePlotName,
-              name: plotNameInput,
-              raw: plotRaw,
-            }),
-          });
-          const data = await res.json();
-          if (!res.ok) {
-            setStatus(data.error || "Save failed");
-            return;
-          }
-          setPlots(data.plots || []);
-          if (data.plotsMap) setPlotsMap(data.plotsMap);
-          if (seq !== loadSeqRef.current) return;
-          setActivePlotName(data.plot.name);
-          setPlotNameInput(data.plot.name);
-          setPlotSavedAt(data.plot.updatedAt || Date.now());
-          setDirty(false);
-          setDiskChanged(false);
-          setStatus(
-            isAuto
-              ? `Auto-saved ${data.plot.name}`
-              : `Saved content/plots/${data.plot.name}`
-          );
-        } catch (err) {
-          setStatus(err?.message || "Save failed");
-        } finally {
-          setSaving(false);
+        payload = {
+          kind: "plot",
+          previousName: plot.activeName,
+          name: plot.nameInput,
+          raw: plot.raw,
+        };
+      } else {
+        const resolvedSlug = sanitizeSlug(post.slug || post.title);
+        if (!resolvedSlug) {
+          if (!isAuto) setStatus("Enter a title or slug before saving.");
+          return;
         }
-        return;
-      }
-
-      const resolvedSlug = slugify(slug || title);
-      if (!resolvedSlug) {
-        if (!isAuto) setStatus("Enter a title or slug before saving.");
-        return;
+        payload = {
+          kind: "post",
+          previousSlug: post.activeSlug,
+          slug: resolvedSlug,
+          title: post.title || resolvedSlug,
+          date: post.date || todayStr(),
+          summary: post.summary,
+          content: post.content,
+        };
       }
 
       setSaving(true);
-      if (!isAuto) setStatus("Saving...");
+      if (!isAuto) setStatus(isPlot ? "Saving plot..." : "Saving...");
       try {
         const res = await fetch("/api/studio/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            kind: "post",
-            previousSlug: activeSlug,
-            slug: resolvedSlug,
-            title: title || resolvedSlug,
-            date: date || todayStr(),
-            summary,
-            content,
-          }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok) {
           setStatus(data.error || "Save failed");
           return;
         }
-        setPosts(data.posts || []);
+        if (isPlot) setPlots(data.plots || []);
+        else setPosts(data.posts || []);
         if (data.plotsMap) setPlotsMap(data.plotsMap);
         if (seq !== loadSeqRef.current) return;
-        setActiveSlug(data.post.slug);
-        setSlug(data.post.slug);
-        setLastSavedAt(data.post.updatedAt || Date.now());
+
+        if (isPlot) {
+          setPlot((prev) => ({
+            ...prev,
+            activeName: data.plot.name,
+            nameInput: data.plot.name,
+            savedAt: data.plot.updatedAt || Date.now(),
+          }));
+          setStatus(
+            isAuto
+              ? `Auto-saved ${data.plot.name}`
+              : `Saved content/plots/${data.plot.name}`
+          );
+        } else {
+          setPost((prev) => ({
+            ...prev,
+            activeSlug: data.post.slug,
+            slug: data.post.slug,
+            savedAt: data.post.updatedAt || Date.now(),
+          }));
+          setStatus(
+            isAuto
+              ? `Auto-saved ${data.post.slug}.md`
+              : `Saved content/blog/${data.post.slug}.md`
+          );
+        }
         setDirty(false);
         setDiskChanged(false);
-        setStatus(
-          isAuto
-            ? `Auto-saved ${data.post.slug}.md`
-            : `Saved content/blog/${data.post.slug}.md`
-        );
       } catch (err) {
         setStatus(err?.message || "Save failed");
       } finally {
         setSaving(false);
       }
     },
-    [
-      activePlotName,
-      activeSlug,
-      content,
-      date,
-      editorKind,
-      plotNameInput,
-      plotRaw,
-      slug,
-      summary,
-      title,
-    ]
+    [editorKind, plot, post]
   );
 
   function handleNewPost() {
-    setEditorKind("post");
-    setActiveSlug("");
-    setTitle("Untitled Post");
-    setSlug(`draft-${todayStr()}`);
-    setDate(todayStr());
-    setSummary("");
     const starter = `Write your introduction here.\n\nInline math works like $E = mc^2$, or import a plot file from the left sidebar with:\n\n![plot](my-plot.json)\n`;
-    setContent(starter);
-    setLastSavedAt(0);
+    setEditorKind("post");
+    setPost({
+      activeSlug: "",
+      title: "Untitled Post",
+      slug: `draft-${todayStr()}`,
+      date: todayStr(),
+      summary: "",
+      content: starter,
+      savedAt: 0,
+    });
     setDirty(true);
     setDiskChanged(false);
     setCursorInfo(computeCursorMeta(starter, 0, 0));
@@ -560,10 +555,12 @@ export default function StudioEditor({
 
   function handleNewPlot() {
     setEditorKind("plot");
-    setActivePlotName("");
-    setPlotNameInput(`plot-${Date.now().toString().slice(-4)}.json`);
-    setPlotRaw(DEFAULT_NEW_PLOT);
-    setPlotSavedAt(0);
+    setPlot({
+      activeName: "",
+      nameInput: `plot-${Date.now().toString().slice(-4)}.json`,
+      raw: DEFAULT_NEW_PLOT,
+      savedAt: 0,
+    });
     setDirty(true);
     setDiskChanged(false);
     setCursorInfo(computeCursorMeta(DEFAULT_NEW_PLOT, 0, 0));
@@ -571,47 +568,48 @@ export default function StudioEditor({
   }
 
   async function handleDelete() {
-    if (editorKind === "plot") {
-      if (!activePlotName) return;
-      if (!window.confirm(`Delete content/plots/${activePlotName}?`)) return;
-      const res = await fetch(
-        `/api/studio/?plot=${encodeURIComponent(activePlotName)}`,
-        { method: "DELETE" }
-      );
-      const data = await res.json();
-      setPlots(data.plots || []);
-      if (data.plotsMap) setPlotsMap(data.plotsMap);
-      if (activeSlug) loadPost(activeSlug);
-      else handleNewPost();
-      setStatus(`Deleted ${activePlotName}`);
-      return;
-    }
+    const isPlot = editorKind === "plot";
+    const target = isPlot ? plot.activeName : post.activeSlug;
+    if (!target) return;
+    const displayPath = isPlot
+      ? `content/plots/${target}`
+      : `content/blog/${target}.md`;
+    if (!window.confirm(`Delete ${displayPath}?`)) return;
 
-    if (!activeSlug) return;
-    if (!window.confirm(`Delete content/blog/${activeSlug}.md?`)) return;
+    const param = isPlot ? "plot" : "slug";
     const res = await fetch(
-      `/api/studio/?slug=${encodeURIComponent(activeSlug)}`,
+      `/api/studio/?${param}=${encodeURIComponent(target)}`,
       { method: "DELETE" }
     );
     const data = await res.json();
-    const nextPosts = data.posts || [];
-    setPosts(nextPosts);
-    if (nextPosts.length > 0) loadPost(nextPosts[0].slug);
-    else handleNewPost();
-    setStatus(`Deleted ${activeSlug}.md`);
+
+    if (isPlot) {
+      setPlots(data.plots || []);
+      if (data.plotsMap) setPlotsMap(data.plotsMap);
+      if (post.activeSlug) loadItem("post", post.activeSlug);
+      else handleNewPost();
+      setStatus(`Deleted ${target}`);
+    } else {
+      const nextPosts = data.posts || [];
+      setPosts(nextPosts);
+      if (nextPosts.length > 0) loadItem("post", nextPosts[0].slug);
+      else handleNewPost();
+      setStatus(`Deleted ${target}.md`);
+    }
   }
 
   function insertIntoPost(textToInsert) {
     const el = textareaRef.current;
     if (!el || editorKind !== "post") {
-      setContent((prev) => prev + textToInsert);
+      setPost((prev) => ({ ...prev, content: prev.content + textToInsert }));
       setDirty(true);
       return;
     }
     const start = el.selectionStart;
     const end = el.selectionEnd;
-    const next = content.slice(0, start) + textToInsert + content.slice(end);
-    setContent(next);
+    const next =
+      post.content.slice(0, start) + textToInsert + post.content.slice(end);
+    setPost((prev) => ({ ...prev, content: next }));
     setDirty(true);
     requestAnimationFrame(() => {
       el.focus();
@@ -621,10 +619,23 @@ export default function StudioEditor({
     });
   }
 
+  function cursorHandlers(text, field) {
+    const sync = () => syncCursor(text, field, dirty);
+    return { onFocus: sync, onClick: sync, onKeyUp: sync, onSelect: sync };
+  }
+
   // Publish presence on mount / switch
   useEffect(() => {
     pushPresence(cursorInfo, activeField, dirty);
-  }, [activeField, activePlotName, activeSlug, cursorInfo, dirty, editorKind, pushPresence]);
+  }, [
+    activeField,
+    cursorInfo,
+    dirty,
+    editorKind,
+    plot.activeName,
+    post.activeSlug,
+    pushPresence,
+  ]);
 
   // Auto-save 1.2s after idle typing when enabled
   useEffect(() => {
@@ -636,19 +647,7 @@ export default function StudioEditor({
     return () => {
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     };
-  }, [
-    autoSave,
-    content,
-    date,
-    dirty,
-    handleSave,
-    plotNameInput,
-    plotRaw,
-    saving,
-    slug,
-    summary,
-    title,
-  ]);
+  }, [autoSave, dirty, handleSave, plot, post, saving]);
 
   // Cmd+S / Ctrl+S to save immediately
   useEffect(() => {
@@ -664,31 +663,24 @@ export default function StudioEditor({
 
   // Poll disk every 3s for external edits to current post or plot
   useEffect(() => {
+    const isPlot = editorKind === "plot";
+    const target = isPlot ? plot.activeName : post.activeSlug;
+    if (!target) return;
+    const savedAt = isPlot ? plot.savedAt : post.savedAt;
+    const param = isPlot ? "plot" : "slug";
+
     const timer = setInterval(async () => {
       try {
-        if (editorKind === "plot" && activePlotName) {
-          const res = await fetch(
-            `/api/studio/?plot=${encodeURIComponent(activePlotName)}`
-          );
-          if (!res.ok) return;
-          const data = await res.json();
-          if ((data.plot?.updatedAt || 0) > plotSavedAt + 50) {
-            if (!dirty) loadPlot(activePlotName, true);
-            else setDiskChanged(true);
-          }
-          return;
-        }
-        if (editorKind === "post" && activeSlug) {
-          const res = await fetch(
-            `/api/studio/?slug=${encodeURIComponent(activeSlug)}`
-          );
-          if (!res.ok) return;
-          const data = await res.json();
-          if (data.plotsMap) setPlotsMap(data.plotsMap);
-          if ((data.post?.updatedAt || 0) > lastSavedAt + 50) {
-            if (!dirty) loadPost(activeSlug, true);
-            else setDiskChanged(true);
-          }
+        const res = await fetch(
+          `/api/studio/?${param}=${encodeURIComponent(target)}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isPlot && data.plotsMap) setPlotsMap(data.plotsMap);
+        const item = isPlot ? data.plot : data.post;
+        if ((item?.updatedAt || 0) > savedAt + 50) {
+          if (!dirty) loadItem(editorKind, target, true);
+          else setDiskChanged(true);
         }
       } catch {
         // ignore poll errors
@@ -696,37 +688,41 @@ export default function StudioEditor({
     }, 3000);
     return () => clearInterval(timer);
   }, [
-    activePlotName,
-    activeSlug,
     dirty,
     editorKind,
-    lastSavedAt,
-    loadPlot,
-    loadPost,
-    plotSavedAt,
+    loadItem,
+    plot.activeName,
+    plot.savedAt,
+    post.activeSlug,
+    post.savedAt,
   ]);
 
+  const splitPaneHeight =
+    viewMode === "split"
+      ? "h-[calc(100vh-230px)] min-h-[520px]"
+      : "min-h-[540px]";
+
   return (
-    <div className="space-y-4">
+    <div data-studio="" className="space-y-4">
       {/* Top Studio Header */}
       <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="tag-pill inline-flex items-center gap-1.5 px-2.5 py-1 font-mono-tech text-[0.72rem] text-[var(--fg)]">
+          <span className="tag-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-[0.72rem] text-[var(--fg)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#28c840]" />
             STUDIO LIVE
           </span>
-          <span className="font-mono-tech text-xs text-[var(--muted)]">
-            {status}
-          </span>
+          <span className="text-xs text-[var(--muted)]">{status}</span>
           {diskChanged && (
             <button
               type="button"
               onClick={() =>
-                editorKind === "plot"
-                  ? loadPlot(activePlotName, true)
-                  : loadPost(activeSlug, true)
+                loadItem(
+                  editorKind,
+                  editorKind === "plot" ? plot.activeName : post.activeSlug,
+                  true
+                )
               }
-              className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 font-mono-tech text-xs text-amber-400 hover:bg-amber-500/25"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs text-amber-400 hover:bg-amber-500/25"
             >
               File updated on disk — Reload
             </button>
@@ -738,7 +734,7 @@ export default function StudioEditor({
             type="button"
             onClick={() => setAutoSave((v) => !v)}
             title="Automatically write edits to disk so your AI co-writer sees them live"
-            className={`rounded-lg border px-2.5 py-1 font-mono-tech text-xs transition-colors ${
+            className={`rounded-lg border px-2.5 py-1 text-xs transition-colors ${
               autoSave
                 ? "border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]"
                 : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--fg)]"
@@ -768,10 +764,10 @@ export default function StudioEditor({
             ))}
           </div>
 
-          {activeSlug && (
+          {post.activeSlug && (
             <Link
-              href={`/blog/${activeSlug}`}
-              className="btn-secondary px-3 py-1.5 font-mono-tech text-xs"
+              href={`/blog/${post.activeSlug}`}
+              className="btn-secondary px-3 py-1.5 text-xs"
             >
               View post ↗
             </Link>
@@ -795,7 +791,7 @@ export default function StudioEditor({
           {/* Posts section */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+              <span className="text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
                 Posts ({posts.length})
               </span>
               <button
@@ -810,12 +806,12 @@ export default function StudioEditor({
             <ul className="space-y-1">
               {posts.map((p) => {
                 const selected =
-                  editorKind === "post" && p.slug === activeSlug;
+                  editorKind === "post" && p.slug === post.activeSlug;
                 return (
                   <li key={p.slug}>
                     <button
                       type="button"
-                      onClick={() => loadPost(p.slug)}
+                      onClick={() => loadItem("post", p.slug)}
                       style={{ borderRadius: "var(--radius-btn)" }}
                       className={`w-full px-2.5 py-2 text-left transition-colors ${
                         selected
@@ -826,7 +822,7 @@ export default function StudioEditor({
                       <div className="truncate text-xs font-medium">
                         {p.title}
                       </div>
-                      <div className="mt-0.5 font-mono-tech text-[0.66rem] text-[var(--muted)]">
+                      <div className="mt-0.5 text-[0.66rem] text-[var(--muted)]">
                         {p.date}
                       </div>
                     </button>
@@ -839,7 +835,7 @@ export default function StudioEditor({
           {/* Plots section */}
           <div className="space-y-2 border-t border-[var(--border)] pt-4">
             <div className="flex items-center justify-between">
-              <span className="font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
+              <span className="text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
                 Plots ({plots.length})
               </span>
               <button
@@ -859,15 +855,12 @@ export default function StudioEditor({
               <ul className="space-y-1">
                 {plots.map((pl) => {
                   const selected =
-                    editorKind === "plot" && pl.name === activePlotName;
+                    editorKind === "plot" && pl.name === plot.activeName;
                   return (
-                    <li
-                      key={pl.name}
-                      className="flex items-center gap-1"
-                    >
+                    <li key={pl.name} className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => loadPlot(pl.name)}
+                        onClick={() => loadItem("plot", pl.name)}
                         title={`Edit content/plots/${pl.name}`}
                         style={{ borderRadius: "var(--radius-btn)" }}
                         className={`min-w-0 flex-1 px-2.5 py-1.5 text-left transition-colors ${
@@ -876,7 +869,7 @@ export default function StudioEditor({
                             : "text-[var(--fg-secondary)] hover:bg-[var(--bg-elevated-hover)]"
                         }`}
                       >
-                        <div className="truncate font-mono-tech text-[0.72rem] font-medium">
+                        <div className="truncate text-[0.72rem] font-medium">
                           {pl.name}
                         </div>
                         <div className="truncate text-[0.65rem] text-[var(--muted)]">
@@ -891,7 +884,7 @@ export default function StudioEditor({
                             insertIntoPost(`\n![plot](${pl.name})\n`)
                           }
                           title={`Insert ![plot](${pl.name}) at cursor`}
-                          className="shrink-0 rounded-md border border-[var(--border)] px-1.5 py-1 font-mono-tech text-[0.68rem] text-[var(--muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                          className="shrink-0 rounded-md border border-[var(--border)] px-1.5 py-1 text-[0.68rem] text-[var(--muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                         >
                           +
                         </button>
@@ -903,12 +896,12 @@ export default function StudioEditor({
             )}
           </div>
 
-          {(activeSlug || activePlotName) && (
+          {(post.activeSlug || plot.activeName) && (
             <div className="mt-auto border-t border-[var(--border)] pt-3">
               <button
                 type="button"
                 onClick={handleDelete}
-                className="w-full rounded-lg border border-red-500/25 px-2.5 py-1.5 font-mono-tech text-[0.72rem] text-red-400 transition-colors hover:bg-red-500/10"
+                className="w-full rounded-lg border border-red-500/25 px-2.5 py-1.5 text-[0.72rem] text-red-400 transition-colors hover:bg-red-500/10"
               >
                 Delete {editorKind === "plot" ? "plot" : "post"}
               </button>
@@ -920,33 +913,30 @@ export default function StudioEditor({
         {editorKind === "plot" ? (
           <div className="space-y-4">
             <div className="surface-card flex flex-wrap items-end justify-between gap-3 p-4">
-              <label className="min-w-[240px] flex-1 space-y-1">
-                <span className="font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                  Plot File (content/plots/)
-                </span>
+              <Field
+                label="Plot File (content/plots/)"
+                className="min-w-[240px] flex-1"
+              >
                 <input
                   type="text"
-                  value={plotNameInput}
+                  value={plot.nameInput}
                   onChange={(e) => {
-                    setPlotNameInput(e.target.value);
+                    setPlot((prev) => ({ ...prev, nameInput: e.target.value }));
                     setDirty(true);
                   }}
                   placeholder="my-chart.json"
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-1.5 font-mono-tech text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+                  className={`${INPUT_CLASS} text-xs`}
                 />
-              </label>
+              </Field>
 
               <div className="flex flex-wrap items-end gap-3">
-                <label className="space-y-1">
-                  <span className="block font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                    Animation
-                  </span>
+                <Field label="Animation" blockLabel>
                   <select
                     value={plotAnimConfig.type}
                     onChange={(e) =>
                       updatePlotAnimation(e.target.value, plotAnimConfig.duration)
                     }
-                    className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-2.5 py-1.5 font-mono-tech text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+                    className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-2.5 py-1.5 text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
                   >
                     {PLOT_ANIMATIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -954,14 +944,14 @@ export default function StudioEditor({
                       </option>
                     ))}
                   </select>
-                </label>
+                </Field>
 
                 {plotAnimConfig.type !== "none" && (
                   <>
-                    <label className="space-y-1">
-                      <span className="block font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                        Speed ({plotAnimConfig.duration}ms)
-                      </span>
+                    <Field
+                      label={`Speed (${plotAnimConfig.duration}ms)`}
+                      blockLabel
+                    >
                       <input
                         type="range"
                         min={400}
@@ -976,11 +966,11 @@ export default function StudioEditor({
                         }
                         className="h-7 w-28 accent-[var(--accent)]"
                       />
-                    </label>
+                    </Field>
                     <button
                       type="button"
                       onClick={() => setPlotReplayKey((k) => k + 1)}
-                      className="btn-secondary px-3 py-1.5 font-mono-tech text-xs"
+                      className="btn-secondary px-3 py-1.5 text-xs"
                       title="Replay animation from start"
                     >
                       ↻ Replay
@@ -988,14 +978,14 @@ export default function StudioEditor({
                   </>
                 )}
 
-                <code className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 font-mono-tech text-[0.72rem] text-[var(--fg-secondary)]">
-                  ![plot]({plotNameInput || "name.json"})
+                <code className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-[0.72rem] text-[var(--fg-secondary)]">
+                  ![plot]({plot.nameInput || "name.json"})
                 </code>
-                {activeSlug && (
+                {post.activeSlug && (
                   <button
                     type="button"
-                    onClick={() => loadPost(activeSlug)}
-                    className="btn-secondary px-3 py-1.5 font-mono-tech text-xs"
+                    onClick={() => loadItem("post", post.activeSlug)}
+                    className="btn-secondary px-3 py-1.5 text-xs"
                   >
                     ← Back to post
                   </button>
@@ -1009,48 +999,30 @@ export default function StudioEditor({
               }`}
             >
               {viewMode !== "preview" && (
-                <div className="surface-card flex flex-col overflow-hidden">
-                  <div className="border-b border-[var(--border)] px-4 py-2 font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                    Plot JSON
-                  </div>
+                <EditorPane title="Plot JSON">
                   <textarea
                     ref={textareaRef}
-                    value={plotRaw}
-                    onFocus={() => syncCursor(plotRaw, "plot", dirty)}
-                    onClick={() => syncCursor(plotRaw, "plot", dirty)}
-                    onKeyUp={() => syncCursor(plotRaw, "plot", dirty)}
-                    onSelect={() => syncCursor(plotRaw, "plot", dirty)}
+                    value={plot.raw}
+                    {...cursorHandlers(plot.raw, "plot")}
                     onChange={(e) => {
                       const next = e.target.value;
-                      setPlotRaw(next);
+                      setPlot((prev) => ({ ...prev, raw: next }));
                       setDirty(true);
                       syncCursor(next, "plot", true);
                     }}
                     spellCheck={false}
                     rows={24}
-                    className="min-h-[540px] w-full flex-1 resize-y bg-transparent p-4 font-mono-tech text-[0.8rem] leading-relaxed text-[var(--fg)] outline-none"
+                    className="min-h-[540px] w-full flex-1 resize-y bg-transparent p-4 text-[0.8rem] leading-relaxed text-[var(--fg)] outline-none"
                   />
-                </div>
+                </EditorPane>
               )}
 
               {viewMode !== "edit" && (
-                <div className="surface-card flex flex-col overflow-hidden">
-                  <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2 font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                    <span>Live SVG Preview</span>
-                    {plotAnimConfig.type !== "none" && (
-                      <button
-                        type="button"
-                        onClick={() => setPlotReplayKey((k) => k + 1)}
-                        className="rounded border border-[var(--border)] px-2 py-0.5 text-[0.65rem] normal-case text-[var(--fg-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                      >
-                        ↻ Replay animation
-                      </button>
-                    )}
-                  </div>
+                <EditorPane title="Live SVG Preview">
                   <div className="min-h-[540px] overflow-y-auto p-6">
-                    <PlotBlock key={plotReplayKey} raw={plotRaw} />
+                    <PlotBlock key={plotReplayKey} raw={plot.raw} />
                   </div>
-                </div>
+                </EditorPane>
               )}
             </div>
           </div>
@@ -1058,74 +1030,65 @@ export default function StudioEditor({
           <div className="space-y-4">
             {/* Frontmatter Fields */}
             <div className="surface-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="space-y-1 lg:col-span-2">
-                <span className="font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                  Title
-                </span>
+              <Field label="Title" className="lg:col-span-2">
                 <input
                   type="text"
-                  value={title}
+                  value={post.title}
                   onFocus={() => setActiveField("title")}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setTitle(val);
-                    if (!activeSlug) setSlug(slugify(val));
+                    setPost((prev) => ({
+                      ...prev,
+                      title: val,
+                      ...(prev.activeSlug ? {} : { slug: sanitizeSlug(val) }),
+                    }));
                     setDirty(true);
                   }}
                   placeholder="Post title"
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-1.5 text-sm text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+                  className={`${INPUT_CLASS} text-sm`}
                 />
-              </label>
+              </Field>
 
-              <label className="space-y-1">
-                <span className="font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                  Slug (.md)
-                </span>
+              <Field label="Slug (.md)">
                 <input
                   type="text"
-                  value={slug}
+                  value={post.slug}
                   onFocus={() => setActiveField("slug")}
                   onChange={(e) => {
-                    setSlug(e.target.value);
+                    setPost((prev) => ({ ...prev, slug: e.target.value }));
                     setDirty(true);
                   }}
                   placeholder="my-post-slug"
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-1.5 font-mono-tech text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+                  className={`${INPUT_CLASS} text-xs`}
                 />
-              </label>
+              </Field>
 
-              <label className="space-y-1">
-                <span className="font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                  Date
-                </span>
+              <Field label="Date">
                 <input
                   type="date"
-                  value={date}
+                  value={post.date}
                   onFocus={() => setActiveField("date")}
                   onChange={(e) => {
-                    setDate(e.target.value);
+                    setPost((prev) => ({ ...prev, date: e.target.value }));
                     setDirty(true);
                   }}
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-1.5 font-mono-tech text-xs text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+                  className={`${INPUT_CLASS} text-xs`}
                 />
-              </label>
+              </Field>
 
-              <label className="space-y-1 sm:col-span-2 lg:col-span-4">
-                <span className="font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                  Summary
-                </span>
+              <Field label="Summary" className="sm:col-span-2 lg:col-span-4">
                 <input
                   type="text"
-                  value={summary}
+                  value={post.summary}
                   onFocus={() => setActiveField("summary")}
                   onChange={(e) => {
-                    setSummary(e.target.value);
+                    setPost((prev) => ({ ...prev, summary: e.target.value }));
                     setDirty(true);
                   }}
                   placeholder="One-line summary shown in the blog index"
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-1.5 text-sm text-[var(--fg)] outline-none focus:border-[var(--accent)]"
+                  className={`${INPUT_CLASS} text-sm`}
                 />
-              </label>
+              </Field>
             </div>
 
             {/* Snippet Insert Bar + Live Cursor Telemetry */}
@@ -1136,13 +1099,13 @@ export default function StudioEditor({
                     key={key}
                     type="button"
                     onClick={() => insertIntoPost(item.text)}
-                    className="btn-secondary px-2.5 py-1 font-mono-tech text-[0.72rem]"
+                    className="btn-secondary px-2.5 py-1 text-[0.72rem]"
                   >
                     {item.label}
                   </button>
                 ))}
               </div>
-              <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[0.72rem] text-[var(--muted)]">
+              <div className="flex flex-wrap items-center gap-2 text-[0.72rem] text-[var(--muted)]">
                 <span
                   className="rounded border border-[var(--border)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[var(--fg-secondary)]"
                   title="Shared live with your AI co-writer via .studio-state.json"
@@ -1155,7 +1118,7 @@ export default function StudioEditor({
                 <span className="hidden max-w-[240px] truncate xl:inline">
                   {cursorInfo.section}
                 </span>
-                <span>· {estimateReadingTime(content)}</span>
+                <span>· {readingTime}</span>
               </div>
             </div>
 
@@ -1166,30 +1129,23 @@ export default function StudioEditor({
               }`}
             >
               {viewMode !== "preview" && (
-                <div
-                  className={`surface-card flex flex-col overflow-hidden ${
-                    viewMode === "split"
-                      ? "h-[calc(100vh-230px)] min-h-[520px]"
-                      : "min-h-[540px]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2 font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                    <span>Markdown + LaTeX + Graphs</span>
+                <EditorPane
+                  title="Markdown + LaTeX + Graphs"
+                  className={splitPaneHeight}
+                  headerRight={
                     <span className="normal-case text-[var(--accent)]">
                       synced → .studio-state.json
                     </span>
-                  </div>
+                  }
+                >
                   <textarea
                     ref={textareaRef}
-                    value={content}
+                    value={post.content}
                     onScroll={handleEditorScroll}
-                    onFocus={() => syncCursor(content, "content", dirty)}
-                    onClick={() => syncCursor(content, "content", dirty)}
-                    onKeyUp={() => syncCursor(content, "content", dirty)}
-                    onSelect={() => syncCursor(content, "content", dirty)}
+                    {...cursorHandlers(post.content, "content")}
                     onChange={(e) => {
                       const next = e.target.value;
-                      setContent(next);
+                      setPost((prev) => ({ ...prev, content: next }));
                       setDirty(true);
                       syncCursor(next, "content", true);
                     }}
@@ -1199,8 +1155,10 @@ export default function StudioEditor({
                         const start = e.currentTarget.selectionStart;
                         const end = e.currentTarget.selectionEnd;
                         const next =
-                          content.slice(0, start) + "  " + content.slice(end);
-                        setContent(next);
+                          post.content.slice(0, start) +
+                          "  " +
+                          post.content.slice(end);
+                        setPost((prev) => ({ ...prev, content: next }));
                         setDirty(true);
                         requestAnimationFrame(() => {
                           e.target.setSelectionRange(start + 2, start + 2);
@@ -1210,23 +1168,18 @@ export default function StudioEditor({
                     }}
                     spellCheck={false}
                     rows={24}
-                    className="h-full min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-mono-tech text-[0.84rem] leading-relaxed text-[var(--fg)] outline-none"
+                    className="h-full min-h-0 w-full flex-1 resize-none bg-transparent p-4 text-[0.84rem] leading-relaxed text-[var(--fg)] outline-none"
                     placeholder="Write Markdown here..."
                   />
-                </div>
+                </EditorPane>
               )}
 
               {viewMode !== "edit" && (
-                <div
-                  className={`surface-card flex flex-col overflow-hidden ${
-                    viewMode === "split"
-                      ? "h-[calc(100vh-230px)] min-h-[520px]"
-                      : "min-h-[540px]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2 font-mono-tech text-[0.7rem] uppercase tracking-wider text-[var(--muted)]">
-                    <span>Live Preview</span>
-                    {viewMode === "split" && (
+                <EditorPane
+                  title="Live Preview"
+                  className={splitPaneHeight}
+                  headerRight={
+                    viewMode === "split" && (
                       <button
                         type="button"
                         onClick={() => setSyncScroll((s) => !s)}
@@ -1239,30 +1192,31 @@ export default function StudioEditor({
                       >
                         Scroll Sync: {syncScroll ? "ON" : "OFF"}
                       </button>
-                    )}
-                  </div>
+                    )
+                  }
+                >
                   <div
                     ref={previewRef}
                     className="min-h-0 flex-1 overflow-y-auto p-6"
                   >
                     <header className="mb-6 space-y-2 border-b border-[var(--border)] pb-5">
-                      <div className="flex items-center gap-2 font-mono-tech text-xs tabular-nums text-[var(--muted)]">
-                        <span>{formatDate(date)}</span>
+                      <div className="flex items-center gap-2 text-xs tabular-nums text-[var(--muted)]">
+                        <span>{formatDate(post.date)}</span>
                         <span>·</span>
-                        <span>{estimateReadingTime(content)}</span>
+                        <span>{readingTime}</span>
                       </div>
                       <h1 className="font-display text-2xl text-[var(--fg)] sm:text-3xl">
-                        {title || "Untitled Post"}
+                        {post.title || "Untitled Post"}
                       </h1>
-                      {summary && (
+                      {post.summary && (
                         <p className="text-sm text-[var(--fg-secondary)]">
-                          {summary}
+                          {post.summary}
                         </p>
                       )}
                     </header>
                     <MarkdownRenderer blocks={previewBlocks} />
                   </div>
-                </div>
+                </EditorPane>
               )}
             </div>
           </div>

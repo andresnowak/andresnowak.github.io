@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toggleTheme } from "@/lib/theme";
 
-export default function InteractiveTerminal({ latestPost, bare = false }) {
+export default function InteractiveTerminal({ latestPost }) {
   const router = useRouter();
   const [input, setInput] = useState("");
   const [history, setHistory] = useState([
@@ -13,6 +13,32 @@ export default function InteractiveTerminal({ latestPost, bare = false }) {
       out: "andresnowak: AI (LLM pretraining), software engineering, and systems",
     },
   ]);
+
+  const commands = {
+    help: () =>
+      "commands: help, whoami, pwd, focus, ls, blog, github, theme, date, clear",
+    whoami: () =>
+      "Andres Nowak (@andresnowak): AI (LLM pretraining), software engineering, and LLM systems.",
+    pwd: () => "/home/andresnowak/andresnowak.github.io",
+    date: () => new Date().toUTCString(),
+    focus: () => "[0] Software Engineering   [1] AI   [2] Systems",
+    ls: () =>
+      latestPost
+        ? `about.md   blog/   content/blog/${latestPost.slug}.md`
+        : "about.md   blog/",
+    blog: () => {
+      router.push("/blog");
+      return "opening /blog ...";
+    },
+    github: () => {
+      window.open("https://github.com/andresnowak", "_blank", "noopener");
+      return "https://github.com/andresnowak";
+    },
+    theme: () => {
+      toggleTheme();
+      return "toggled color theme.";
+    },
+  };
 
   function runCommand(raw) {
     const cmd = raw.trim();
@@ -24,53 +50,17 @@ export default function InteractiveTerminal({ latestPost, bare = false }) {
       return;
     }
 
-    let out = "";
-    if (lower === "help") {
-      out = "commands: help, whoami, pwd, focus, ls, blog, github, theme, date, clear";
-    } else if (lower === "whoami") {
-      out = "Andres Nowak (@andresnowak): AI (LLM pretraining), software engineering, and LLM systems.";
-    } else if (lower === "pwd") {
-      out = "/home/andresnowak/andresnowak.github.io";
-    } else if (lower === "date") {
-      out = new Date().toUTCString();
-    } else if (lower === "focus") {
-      out = "[0] Software Engineering   [1] AI   [2] Systems";
-    } else if (lower === "ls") {
-      out = latestPost
-        ? `about.md   blog/   content/blog/${latestPost.slug}.md`
-        : "about.md   blog/";
-    } else if (lower === "blog") {
-      out = "opening /blog ...";
-      router.push("/blog");
-    } else if (lower === "github") {
-      out = "https://github.com/andresnowak";
-      window.open("https://github.com/andresnowak", "_blank", "noopener");
-    } else if (lower === "theme") {
-      toggleTheme();
-      out = "toggled color theme.";
-    } else {
-      out = `zsh: command not found: ${cmd} (try 'help')`;
-    }
+    const out = commands[lower]
+      ? commands[lower]()
+      : `zsh: command not found: ${cmd} (try 'help')`;
 
     setHistory((prev) => [...prev.slice(-5), { cmd, out }]);
   }
 
   return (
-    <div
-      className={
-        bare
-          ? "font-mono-tech text-xs"
-          : "surface-card overflow-hidden font-mono-tech text-xs"
-      }
-    >
-      <div
-        className={`flex items-center justify-between text-[0.7rem] text-[var(--muted)] ${
-          bare
-            ? "pb-2.5"
-            : "border-b border-[var(--border)] px-3.5 py-2"
-        }`}
-      >
-        <span>{bare ? "type 'help'" : 'interactive shell — type "help"'}</span>
+    <div className="text-xs">
+      <div className="flex items-center justify-between pb-2.5 text-[0.7rem] text-[var(--muted)]">
+        <span>type &apos;help&apos;</span>
         <div className="flex gap-1.5">
           {["help", "focus", "blog", "theme"].map((quick) => (
             <button
@@ -85,7 +75,7 @@ export default function InteractiveTerminal({ latestPost, bare = false }) {
         </div>
       </div>
 
-      <div className={bare ? "space-y-2 pt-1" : "space-y-2 p-3.5"}>
+      <div className="space-y-2 pt-1">
         {history.map((entry, idx) => (
           <div key={idx} className="space-y-0.5">
             <div className="flex items-center gap-2">

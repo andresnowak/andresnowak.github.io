@@ -55,7 +55,7 @@ export default function MermaidBlock({ code }) {
 
   if (error) {
     return (
-      <div className="my-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 font-mono-tech text-xs text-amber-400">
+      <div className="my-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-400">
         Mermaid syntax note: {error}
       </div>
     );

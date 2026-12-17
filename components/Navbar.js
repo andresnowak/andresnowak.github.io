@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { applySystemTheme, setThemePreference } from "@/lib/theme";
+import { setThemePreference } from "@/lib/theme";
 
 const NAV_ITEMS = [
   { href: "/", label: "about", keyNum: "1" },
@@ -16,18 +16,16 @@ const NAV_ITEMS = [
 
 export default function Navbar() {
   const pathname = usePathname() || "/";
-  const isStudio = pathname.startsWith("/studio");
-  const containerWidth = isStudio ? "max-w-[1360px]" : "max-w-[1100px]";
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     function onSystemChange() {
       try {
         if (!localStorage.getItem("theme")) {
-          applySystemTheme();
+          setThemePreference("auto");
         }
       } catch {
-        applySystemTheme();
+        setThemePreference("auto");
       }
     }
     mq.addEventListener("change", onSystemChange);
@@ -43,7 +41,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-40 px-4 pt-3 sm:px-6">
       <nav
         aria-label="Primary"
-        className={`nav-shell mx-auto flex ${containerWidth} items-center justify-between gap-3 px-3.5 py-2`}
+        className="nav-shell mx-auto flex max-w-[var(--shell-max)] items-center justify-between gap-3 px-3.5 py-2"
       >
         <div className="flex items-center gap-3">
           <div

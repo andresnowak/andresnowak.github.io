@@ -26,6 +26,47 @@ function GithubIcon() {
   );
 }
 
+function WorkspacePane({
+  focused,
+  onFocus,
+  badge,
+  title,
+  meta,
+  className = "",
+  headerClassName = "mb-3",
+  inactiveBadgeClass = "bg-[var(--bg)]/70",
+  children,
+}) {
+  return (
+    <section onClick={onFocus} className={`relative flex flex-col ${className}`}>
+      {focused && (
+        <span
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[var(--accent)]"
+          aria-hidden="true"
+        />
+      )}
+      <div
+        className={`${headerClassName} flex items-center justify-between text-[0.7rem] text-[var(--muted)]`}
+      >
+        <span className="flex items-center gap-2">
+          <span
+            className={`rounded px-1.5 py-0.5 transition-colors ${
+              focused
+                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                : `${inactiveBadgeClass} text-[var(--muted)]`
+            }`}
+          >
+            {badge}
+          </span>
+          <span className={focused ? "text-[var(--fg)]" : ""}>{title}</span>
+        </span>
+        {meta && <span>{meta}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export default function RexAbout({ latestPost }) {
   const [focusedPane, setFocusedPane] = useState("profile");
 
@@ -135,38 +176,15 @@ export default function RexAbout({ latestPost }) {
         {/* Right Split-Pane Workspace */}
         <div className="flex flex-col divide-y divide-[var(--border)]">
           {/* Pane 0: Profile / About */}
-          <section
-            onClick={() => setFocusedPane("profile")}
-            className="relative flex flex-[1.2] flex-col justify-between p-6 transition-colors sm:p-8 lg:p-9"
+          <WorkspacePane
+            focused={focusedPane === "profile"}
+            onFocus={() => setFocusedPane("profile")}
+            badge="pane 0"
+            title="~/about.md"
+            meta="utf-8 · md"
+            className="flex-[1.2] justify-between p-6 transition-colors sm:p-8 lg:p-9"
+            headerClassName="mb-4"
           >
-            {focusedPane === "profile" && (
-              <span
-                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[var(--accent)]"
-                aria-hidden="true"
-              />
-            )}
-            <div className="mb-4 flex items-center justify-between text-[0.7rem] text-[var(--muted)]">
-              <span className="flex items-center gap-2">
-                <span
-                  className={`rounded px-1.5 py-0.5 transition-colors ${
-                    focusedPane === "profile"
-                      ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                      : "bg-[var(--bg)]/70 text-[var(--muted)]"
-                  }`}
-                >
-                  pane 0
-                </span>
-                <span
-                  className={
-                    focusedPane === "profile" ? "text-[var(--fg)]" : ""
-                  }
-                >
-                  ~/about.md
-                </span>
-              </span>
-              <span>utf-8 · md</span>
-            </div>
-
             <div className="my-auto space-y-5 py-3">
               <h1 className="font-display text-3xl text-[var(--fg)] sm:text-[2.15rem]">
                 Hi, I&apos;m Andres Nowak.
@@ -221,76 +239,30 @@ export default function RexAbout({ latestPost }) {
                 </a>
               </div>
             </div>
-          </section>
+          </WorkspacePane>
 
           {/* Bottom Split: Pane 1 (zsh) + Pane 2 (latest-post) */}
           <div className="grid flex-1 divide-y divide-[var(--border)] lg:grid-cols-[1.35fr_1fr] lg:divide-x lg:divide-y-0">
-            <section
-              onClick={() => setFocusedPane("shell")}
-              className="relative flex flex-col bg-[var(--bg)]/45 p-6"
+            <WorkspacePane
+              focused={focusedPane === "shell"}
+              onFocus={() => setFocusedPane("shell")}
+              badge="pane 1"
+              title="zsh"
+              meta="interactive"
+              className="bg-[var(--bg)]/45 p-6"
+              inactiveBadgeClass="bg-[var(--bg-elevated)]"
             >
-              {focusedPane === "shell" && (
-                <span
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[var(--accent)]"
-                  aria-hidden="true"
-                />
-              )}
-              <div className="mb-3 flex items-center justify-between text-[0.7rem] text-[var(--muted)]">
-                <span className="flex items-center gap-2">
-                  <span
-                    className={`rounded px-1.5 py-0.5 transition-colors ${
-                      focusedPane === "shell"
-                        ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                        : "bg-[var(--bg-elevated)] text-[var(--muted)]"
-                    }`}
-                  >
-                    pane 1
-                  </span>
-                  <span
-                    className={
-                      focusedPane === "shell" ? "text-[var(--fg)]" : ""
-                    }
-                  >
-                    zsh
-                  </span>
-                </span>
-                <span>interactive</span>
-              </div>
-              <InteractiveTerminal latestPost={latestPost} bare />
-            </section>
+              <InteractiveTerminal latestPost={latestPost} />
+            </WorkspacePane>
 
-            <section
-              onClick={() => setFocusedPane("latest")}
-              className="relative flex flex-col justify-between p-6"
+            <WorkspacePane
+              focused={focusedPane === "latest"}
+              onFocus={() => setFocusedPane("latest")}
+              badge="pane 2"
+              title="latest-post"
+              meta={latestPost ? formatDate(latestPost.date) : null}
+              className="justify-between p-6"
             >
-              {focusedPane === "latest" && (
-                <span
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[var(--accent)]"
-                  aria-hidden="true"
-                />
-              )}
-              <div className="mb-3 flex items-center justify-between text-[0.7rem] text-[var(--muted)]">
-                <span className="flex items-center gap-2">
-                  <span
-                    className={`rounded px-1.5 py-0.5 transition-colors ${
-                      focusedPane === "latest"
-                        ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                        : "bg-[var(--bg)]/70 text-[var(--muted)]"
-                    }`}
-                  >
-                    pane 2
-                  </span>
-                  <span
-                    className={
-                      focusedPane === "latest" ? "text-[var(--fg)]" : ""
-                    }
-                  >
-                    latest-post
-                  </span>
-                </span>
-                {latestPost && <span>{formatDate(latestPost.date)}</span>}
-              </div>
-
               {latestPost ? (
                 <Link
                   href={`/blog/${latestPost.slug}`}
@@ -316,7 +288,7 @@ export default function RexAbout({ latestPost }) {
               ) : (
                 <p className="text-xs text-[var(--muted)]">No posts yet.</p>
               )}
-            </section>
+            </WorkspacePane>
           </div>
         </div>
       </div>

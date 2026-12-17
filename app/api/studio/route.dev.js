@@ -9,6 +9,7 @@ import {
   getAllPosts,
   getPlotByName,
   getPostBySlug,
+  plotsToMap,
   sanitizePlotName,
   sanitizeSlug,
   serializePost,
@@ -100,10 +101,11 @@ export async function GET(request) {
     return NextResponse.json({ post, plotsMap: getAllPlotsMap() });
   }
 
+  const plots = getAllPlots();
   return NextResponse.json({
     posts: getAllPosts(),
-    plots: getAllPlots(),
-    plotsMap: getAllPlotsMap(),
+    plots,
+    plotsMap: plotsToMap(plots),
   });
 }
 
@@ -123,14 +125,11 @@ export async function POST(request) {
         );
       }
 
-      if (!fs.existsSync(PLOTS_DIR)) {
-        fs.mkdirSync(PLOTS_DIR, { recursive: true });
-      }
+      fs.mkdirSync(PLOTS_DIR, { recursive: true });
 
       const prevName = sanitizePlotName(body.previousName);
       if (prevName && prevName !== name) {
-        const prevPath = path.join(PLOTS_DIR, prevName);
-        if (fs.existsSync(prevPath)) fs.unlinkSync(prevPath);
+        fs.rmSync(path.join(PLOTS_DIR, prevName), { force: true });
       }
 
       const filePath = path.join(PLOTS_DIR, name);
@@ -142,10 +141,11 @@ export async function POST(request) {
       }
       fs.writeFileSync(filePath, formatted + "\n", "utf8");
       const saved = getPlotByName(name);
+      const plots = getAllPlots();
       return NextResponse.json({
         plot: saved,
-        plots: getAllPlots(),
-        plotsMap: getAllPlotsMap(),
+        plots,
+        plotsMap: plotsToMap(plots),
       });
     }
 
@@ -157,16 +157,11 @@ export async function POST(request) {
       );
     }
 
-    if (!fs.existsSync(BLOG_DIR)) {
-      fs.mkdirSync(BLOG_DIR, { recursive: true });
-    }
+    fs.mkdirSync(BLOG_DIR, { recursive: true });
 
     const prevSlug = sanitizeSlug(body.previousSlug);
     if (prevSlug && prevSlug !== slug) {
-      const prevPath = path.join(BLOG_DIR, `${prevSlug}.md`);
-      if (fs.existsSync(prevPath)) {
-        fs.unlinkSync(prevPath);
-      }
+      fs.rmSync(path.join(BLOG_DIR, `${prevSlug}.md`), { force: true });
     }
 
     const filePath = path.join(BLOG_DIR, `${slug}.md`);
@@ -200,12 +195,12 @@ export async function DELETE(request) {
   const { searchParams } = new URL(request.url);
   const plotName = sanitizePlotName(searchParams.get("plot"));
   if (plotName) {
-    const filePath = path.join(PLOTS_DIR, plotName);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    fs.rmSync(path.join(PLOTS_DIR, plotName), { force: true });
+    const plots = getAllPlots();
     return NextResponse.json({
       ok: true,
-      plots: getAllPlots(),
-      plotsMap: getAllPlotsMap(),
+      plots,
+      plotsMap: plotsToMap(plots),
     });
   }
 
@@ -214,10 +209,7 @@ export async function DELETE(request) {
     return NextResponse.json({ error: "Invalid slug" }, { status: 400 });
   }
 
-  const filePath = path.join(BLOG_DIR, `${slug}.md`);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-  }
+  fs.rmSync(path.join(BLOG_DIR, `${slug}.md`), { force: true });
 
   return NextResponse.json({ ok: true, posts: getAllPosts() });
 }

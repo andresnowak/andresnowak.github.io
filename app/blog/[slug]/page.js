@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import BlogTableOfContents from "@/components/BlogTableOfContents";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
-import { formatDate, getAllPosts, getPostBySlug } from "@/lib/posts";
+import { formatDate } from "@/lib/markdown";
+import { getAllPosts, getPostBySlug } from "@/lib/posts";
 
 export function generateStaticParams() {
   return getAllPosts().map((post) => ({ slug: post.slug }));
