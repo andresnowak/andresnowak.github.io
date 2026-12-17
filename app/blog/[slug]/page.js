@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import BlogTableOfContents from "@/components/BlogTableOfContents";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
 import { formatDate, getAllPosts, getPostBySlug } from "@/lib/posts";
 
@@ -28,12 +29,14 @@ export default async function BlogPostPage({ params }) {
 
   const isDev = process.env.NODE_ENV === "development";
 
+  const hasIndex = post.headings && post.headings.length > 0;
+
   return (
-    <article className="surface-card surface-hero overflow-hidden">
+    <article className="surface-card surface-hero overflow-x-clip">
       {/* Pane header bar */}
-      <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg)]/45 px-5 py-3 text-xs text-[var(--muted)] sm:px-6">
+      <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-t-[inherit] border-b border-[var(--border)] bg-[var(--bg)]/45 px-5 py-3 text-xs text-[var(--muted)] sm:px-6">
         <span
-          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[var(--accent)]"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] rounded-t-[inherit] bg-[var(--accent)]"
           aria-hidden="true"
         />
         <div className="flex items-center gap-2">
@@ -61,21 +64,25 @@ export default async function BlogPostPage({ params }) {
         </div>
       </div>
 
-      {/* Article body */}
-      <div className="p-6 sm:p-8">
-        <header className="space-y-2 border-b border-[var(--border)] pb-5">
-          <h1 className="font-display text-2xl text-[var(--fg)] sm:text-3xl">
-            {post.title}
-          </h1>
-          {post.summary && (
-            <p className="text-sm leading-relaxed text-[var(--muted)]">
-              {post.summary}
-            </p>
-          )}
-        </header>
+      {/* Left Index Rail + Article Body */}
+      <div className={hasIndex ? "grid lg:grid-cols-[248px_minmax(0,1fr)]" : ""}>
+        {hasIndex && <BlogTableOfContents headings={post.headings} />}
 
-        <div className="pt-6">
-          <MarkdownRenderer blocks={post.blocks} />
+        <div className="min-w-0 p-6 sm:p-8">
+          <header className="space-y-2 border-b border-[var(--border)] pb-5">
+            <h1 className="blog-title font-display text-2xl text-[var(--fg)] sm:text-3xl">
+              {post.title}
+            </h1>
+            {post.summary && (
+              <p className="blog-summary text-sm leading-relaxed text-[var(--muted)]">
+                {post.summary}
+              </p>
+            )}
+          </header>
+
+          <div className="pt-6">
+            <MarkdownRenderer blocks={post.blocks} />
+          </div>
         </div>
       </div>
     </article>
