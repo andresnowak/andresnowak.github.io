@@ -14,7 +14,8 @@ const themeInitScript = `
 (function() {
   try {
     var saved = localStorage.getItem('theme');
-    var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+    var system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    var theme = saved === 'light' || saved === 'dark' ? saved : system;
     document.documentElement.setAttribute('data-theme', theme);
   } catch (e) {
     document.documentElement.setAttribute('data-theme', 'dark');
@@ -24,7 +25,7 @@ const themeInitScript = `
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

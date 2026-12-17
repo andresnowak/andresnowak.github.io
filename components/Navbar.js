@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { toggleTheme } from "@/lib/theme";
+import { useEffect } from "react";
+import { applySystemTheme, toggleTheme } from "@/lib/theme";
 
 const NAV_ITEMS = [
   { href: "/", label: "about", keyNum: "1" },
@@ -17,6 +18,21 @@ export default function Navbar() {
   const pathname = usePathname() || "/";
   const isStudio = pathname.startsWith("/studio");
   const containerWidth = isStudio ? "max-w-[1360px]" : "max-w-[1100px]";
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    function onSystemChange() {
+      try {
+        if (!localStorage.getItem("theme")) {
+          applySystemTheme();
+        }
+      } catch {
+        applySystemTheme();
+      }
+    }
+    mq.addEventListener("change", onSystemChange);
+    return () => mq.removeEventListener("change", onSystemChange);
+  }, []);
 
   function isActive(href) {
     if (href === "/") return pathname === "/";

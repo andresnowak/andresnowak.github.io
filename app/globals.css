@@ -57,6 +57,27 @@
   --ambient-bg: none;
 }
 
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #eceef2;
+    --bg-elevated: #ffffff;
+    --bg-elevated-hover: #f7f8fa;
+    --bg-nav: rgba(255, 255, 255, 0.86);
+    --fg: #14161a;
+    --fg-secondary: #3c414d;
+    --muted: #656c7a;
+    --border: rgba(20, 22, 26, 0.1);
+    --border-strong: rgba(20, 22, 26, 0.24);
+    --accent: #2563eb;
+    --accent-fg: #ffffff;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+    --teal: #d95d2b;
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.95) inset,
+      0 16px 36px -22px rgba(20, 22, 26, 0.16);
+    --ambient-bg: none;
+  }
+}
+
 /* ==========================================================================
    BASE ELEMENTS (Compact vertical rhythm)
    ========================================================================== */
