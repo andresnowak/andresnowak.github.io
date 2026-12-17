@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { applySystemTheme, toggleTheme } from "@/lib/theme";
+import { applySystemTheme, setThemePreference } from "@/lib/theme";
 
 const NAV_ITEMS = [
   { href: "/", label: "about", keyNum: "1" },
@@ -107,51 +107,71 @@ export default function Navbar() {
               local
             </span>
           )}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle color theme"
-            title="Toggle light / dark mode"
-            style={{ borderRadius: "var(--radius-btn)" }}
-            className="flex h-7 w-7 items-center justify-center border border-[var(--border)] bg-[var(--bg)]/60 text-[var(--muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+          <div
+            role="group"
+            aria-label="Color theme"
+            className="flex items-center gap-0.5 rounded-full border border-[var(--border)] bg-[var(--bg)]/60 p-0.5"
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="theme-icon-sun"
-              aria-hidden="true"
+            <button
+              type="button"
+              onClick={() => setThemePreference("auto")}
+              title="Follow system theme (auto)"
+              aria-label="Auto system theme"
+              className="theme-btn-auto rounded-full px-2 py-1 text-[0.68rem] leading-none text-[var(--muted)] transition-colors hover:text-[var(--fg)]"
             >
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2" />
-              <path d="M12 20v2" />
-              <path d="m4.93 4.93 1.41 1.41" />
-              <path d="m17.66 17.66 1.41 1.41" />
-              <path d="M2 12h2" />
-              <path d="M20 12h2" />
-              <path d="m6.34 17.66-1.41 1.41" />
-              <path d="m19.07 4.93-1.41 1.41" />
-            </svg>
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="theme-icon-moon"
-              aria-hidden="true"
+              auto
+            </button>
+            <button
+              type="button"
+              onClick={() => setThemePreference("light")}
+              title="Light mode"
+              aria-label="Light mode"
+              className="theme-btn-light flex h-6 w-6 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:text-[var(--fg)]"
             >
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-            </svg>
-          </button>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2" />
+                <path d="M12 20v2" />
+                <path d="m4.93 4.93 1.41 1.41" />
+                <path d="m17.66 17.66 1.41 1.41" />
+                <path d="M2 12h2" />
+                <path d="M20 12h2" />
+                <path d="m6.34 17.66-1.41 1.41" />
+                <path d="m19.07 4.93-1.41 1.41" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => setThemePreference("dark")}
+              title="Dark mode"
+              aria-label="Dark mode"
+              className="theme-btn-dark flex h-6 w-6 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:text-[var(--fg)]"
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            </button>
+          </div>
         </div>
       </nav>
     </header>

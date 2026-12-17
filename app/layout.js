@@ -15,10 +15,13 @@ const themeInitScript = `
   try {
     var saved = localStorage.getItem('theme');
     var system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    var theme = saved === 'light' || saved === 'dark' ? saved : system;
+    var mode = saved === 'light' || saved === 'dark' ? saved : 'auto';
+    var theme = mode === 'auto' ? system : mode;
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme-mode', mode);
   } catch (e) {
     document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-theme-mode', 'auto');
   }
 })();
 `;
