@@ -1,4 +1,5 @@
 import "./globals.css";
+import GoatCounter from "@/components/GoatCounter";
 import Navbar from "@/components/Navbar";
 
 export const metadata = {
@@ -53,6 +54,8 @@ export default function RootLayout({ children }) {
             </a>
           </div>
         </footer>
+
+        {process.env.NODE_ENV === "production" && <GoatCounter />}
       </body>
     </html>
   );
