@@ -1,7 +1,6 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import Script from "next/script";
 import { useEffect, useRef } from "react";
 
 export default function GoatCounter() {
@@ -20,11 +19,5 @@ export default function GoatCounter() {
     }
   }, [pathname]);
 
-  return (
-    <Script
-      src="https://gc.zgo.at/count.js"
-      data-goatcounter="https://nkllm.goatcounter.com/count"
-      strategy="afterInteractive"
-    />
-  );
+  return null;
 }

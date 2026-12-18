@@ -31,6 +31,13 @@ export default function RootLayout({ children }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        {process.env.NODE_ENV === "production" && (
+          <script
+            data-goatcounter="https://nkllm.goatcounter.com/count"
+            async
+            src="https://gc.zgo.at/count.js"
+          />
+        )}
       </head>
       <body className="flex min-h-screen flex-col">
         <div className="ambient-backdrop" aria-hidden="true" />
