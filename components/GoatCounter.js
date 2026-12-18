@@ -14,7 +14,9 @@ export default function GoatCounter() {
       return;
     }
     if (typeof window !== "undefined" && window.goatcounter?.count) {
-      window.goatcounter.count({ path: pathname });
+      const normalized =
+        pathname === "/" || pathname.endsWith("/") ? pathname : `${pathname}/`;
+      window.goatcounter.count({ path: normalized });
     }
   }, [pathname]);
 
